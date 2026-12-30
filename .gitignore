@@ -8,3 +8,6 @@ server/config.json
 server/data.db
 *.apk
 .DS_Store
+.gh-config/
+.env
+*.env
