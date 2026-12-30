@@ -4,7 +4,7 @@
 
 ## 部署现状（2026-12-28）
 - ECS `~/footprint-account/server.py`，systemd 服务 `footprint-account`，监听 127.0.0.1:18081
-- Tailscale Funnel 路径 `/api` → 18081，公网 `https://your-server.example.com/api/...`
+- Tailscale Funnel 路径 `/api` → 18081，公网 `https://miaomiao-ecs.tail28f3b2.ts.net/api/...`
 - 更新源 `/` → 18080 静态服务，未受影响
 - 数据 `~/footprint-account/data.db`（SQLite：账号、token 哈希、同步数据、好友关系）
 - 发信配置 `~/footprint-account/config.json`（SMTP，见 config.example.json；未配置时 /code 返回 503 明确提示）

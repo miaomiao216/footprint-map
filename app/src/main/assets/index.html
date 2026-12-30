@@ -84,6 +84,85 @@ html,body{margin:0;padding:0;height:100%;font-family:-apple-system,"PingFang SC"
 .pinNoImg{width:34px;height:34px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.4);background:linear-gradient(135deg,#ff7a45,#ff4d6d);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px}
 .pinNoImg span{transform:rotate(45deg)}
 .blueDot{width:18px;height:18px;border-radius:50%;background:#1677ff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(22,119,255,.25)}
+.blueDotWrap{position:relative;width:44px;height:44px;margin:-13px 0 0 -13px}
+.blueDotWrap .blueDot{position:absolute;left:13px;top:13px}
+.blueCone{position:absolute;left:0;top:0;width:44px;height:44px;opacity:0;transition:opacity .4s;pointer-events:none;
+  background:conic-gradient(from -24deg at 50% 50%,rgba(22,119,255,.45) 0deg,rgba(22,119,255,0) 48deg,transparent 48deg);
+  -webkit-mask:radial-gradient(circle at 50% 50%,transparent 9px,#000 10px);mask:radial-gradient(circle at 50% 50%,transparent 9px,#000 10px);border-radius:50%}
+.cityDot{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid rgba(8,60,55,.85);box-shadow:0 0 8px rgba(126,240,212,.95)}
+.cityDot.gold{background:#ffd166;box-shadow:0 0 10px rgba(255,209,102,.95)}
+.cityName{position:absolute;left:8px;top:-9px;white-space:nowrap;color:#fff;font-size:13px;font-weight:700;text-shadow:0 1px 4px rgba(0,20,30,.95),0 0 9px rgba(0,60,60,.8)}
+.cityPhotoN{color:#ffd166;font-size:11px}
+.distName{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;color:#eafffb;font-size:11.5px;font-weight:600;text-shadow:0 1px 4px rgba(0,20,30,.95)}
+#cityCapsule{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);z-index:1220;display:none;
+  background:linear-gradient(135deg,rgba(8,38,44,.88),rgba(10,26,48,.88));color:#d9fff6;border:1px solid rgba(126,240,212,.45);
+  border-radius:999px;padding:7px 15px;font-size:13px;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.4);pointer-events:none;backdrop-filter:blur(6px)}
+#cityCapsule b{color:#fff}
+#starCard{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);z-index:1220;display:none;
+  background:linear-gradient(135deg,rgba(7,24,40,.92),rgba(9,42,44,.92));border:1px solid rgba(126,240,212,.35);
+  border-radius:18px;color:#e8fff9;padding:9px 13px 10px;box-shadow:0 10px 28px rgba(0,0,0,.45);backdrop-filter:blur(8px)}
+#starCard .scHead{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;letter-spacing:1px}
+#starCard .scHead .scStar{color:#ffd166}
+#starCard .scHead button{margin-left:auto;border:0;background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:600}
+#starCard .scRow{display:flex;gap:6px;margin-top:8px}
+#starCard .scItem{flex:1;text-align:center;background:rgba(255,255,255,.07);border-radius:12px;padding:7px 2px 6px}
+#starCard .scNum{font-size:19px;font-weight:800;color:#7ef0d4;line-height:1.15}
+#starCard .scItem.gold .scNum{color:#ffd166}
+#starCard .scLab{font-size:11px;opacity:.78;margin-top:2px}
+#starCard.collapsed .scRow{display:none}
+@keyframes litPulse{0%{box-shadow:0 0 0 0 rgba(126,240,212,.85)}100%{box-shadow:0 0 0 26px rgba(126,240,212,0)}}
+.litPulse{animation:litPulse 1.1s ease-out 3}
+.xpNext{background:linear-gradient(135deg,rgba(255,209,102,.20),rgba(23,214,200,.16));border:1px solid rgba(255,209,102,.5);border-radius:14px;padding:11px 13px;margin-top:12px;font-size:13.5px;line-height:1.65}
+.xpNext b{color:#ffd166}
+#arrivalCard{position:absolute;left:50%;top:18%;transform:translate(-50%,-24px) scale(.92);z-index:1230;width:min(84vw,340px);
+  background:linear-gradient(150deg,rgba(8,44,48,.95),rgba(10,28,54,.95));border:1px solid rgba(255,209,102,.65);
+  border-radius:22px;color:#eafffb;padding:20px 20px 16px;text-align:center;box-shadow:0 18px 44px rgba(0,0,0,.55);
+  opacity:0;pointer-events:none;transition:opacity .35s ease,transform .45s cubic-bezier(.2,1.4,.4,1);backdrop-filter:blur(8px)}
+#arrivalCard.show{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
+#arrivalCard .acStars{font-size:15px;letter-spacing:7px;color:#ffd166}
+#arrivalCard .acTitle{font-size:13px;opacity:.85;margin-top:7px;letter-spacing:2px}
+#arrivalCard .acCity{font-size:34px;font-weight:800;color:#fff;margin:5px 0 3px}
+#arrivalCard .acSub{font-size:13px;color:#a7fff2;line-height:1.7}
+#arrivalCard .acBar{height:7px;border-radius:99px;background:rgba(255,255,255,.16);margin:13px 4px 5px;overflow:hidden}
+#arrivalCard .acBar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#17d6c8,#ffd166);transition:width .9s ease}
+#arrivalCard .acBtn{margin-top:13px;border:0;border-radius:999px;padding:10px 26px;font-size:14px;font-weight:700;
+  background:linear-gradient(135deg,#17d6c8,#0b7a5c);color:#fff}
+@keyframes acBurst{0%{transform:scale(.4) rotate(0);opacity:1}100%{transform:scale(1.7) rotate(40deg);opacity:0}}
+#arrivalCard .acBurst{position:absolute;inset:-26px;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,transparent 55%,rgba(255,209,102,.5) 62%,transparent 72%)}
+#arrivalCard.show .acBurst{animation:acBurst 1.1s ease-out 2}
+#playSpeedWrap{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);z-index:8;
+  background:rgba(7,22,36,.78);border:1px solid rgba(126,240,212,.35);border-radius:14px;padding:7px 11px 5px;backdrop-filter:blur(6px)}
+#playSpeedLab{color:#d9fff6;font-size:12px;display:flex;justify-content:space-between}
+#playSpeedLab b{color:#ffd166}
+#playSpeedCurve{width:100%;height:44px;display:block}
+#exploreSheet{background:linear-gradient(180deg,#0a1e30,#0a2e30);color:#eafffb}
+#exploreSheet h2{color:#fff}
+.xpHero{text-align:center;padding:8px 0 12px;border-bottom:1px solid rgba(126,240,212,.25)}
+.xpArea{font-size:40px;font-weight:800;color:#7ef0d4;line-height:1.1}
+.xpArea small{font-size:16px;color:#ffd166}
+.xpAreaLab{font-size:12.5px;opacity:.8;margin-top:3px}
+.xpHeroRow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:11px}
+.xpHeroRow span{background:rgba(255,255,255,.09);border-radius:999px;padding:5px 11px;font-size:12.5px}
+.xpTitle{font-weight:800;font-size:15.5px;margin:18px 0 9px;color:#ffd166;letter-spacing:1px}
+.xpTop{display:flex;align-items:center;gap:10px;padding:9px 12px;background:rgba(255,255,255,.06);border-radius:13px;margin-bottom:7px;font-size:14px}
+.xpRank{width:24px;height:24px;flex:none;border-radius:50%;background:linear-gradient(135deg,#17d6c8,#0b7a5c);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
+.xpTopSub{opacity:.75;font-size:12.5px}
+.xpTopPct{margin-left:auto;font-weight:800;color:#7ef0d4}
+.xpCard{display:flex;gap:13px;align-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(126,240,212,.18);border-radius:16px;padding:11px 13px;margin-bottom:9px}
+.xpRing{flex:none}
+.xpCardBody{flex:1;min-width:0}
+.xpCity{font-size:16.5px;font-weight:800;color:#fff}
+.xpCity small{font-weight:400;opacity:.7;font-size:12.5px}
+.xpGold{color:#ffd166;font-size:13px}
+.xpSub{font-size:12.5px;opacity:.78;margin-top:3px}
+.xpNames{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.xpNames span{background:rgba(23,214,200,.18);border:1px solid rgba(126,240,212,.4);color:#c8fff4;border-radius:999px;padding:3px 9px;font-size:12px}
+.xpYear{display:flex;gap:12px;padding:9px 2px;border-bottom:1px solid rgba(255,255,255,.1)}
+.xpYearN{font-weight:800;color:#ffd166;font-size:16px;flex:none;width:52px}
+.xpYearCities{display:flex;flex-wrap:wrap;gap:6px}
+.xpYearCities span{background:rgba(255,255,255,.08);border-radius:999px;padding:4px 11px;font-size:13px}
+.xpYearCities small{opacity:.65}
 .recItem{display:flex;gap:12px;padding:11px 2px;border-bottom:1px solid #f0f0f0;align-items:center}
 .recItem img{width:58px;height:58px;border-radius:12px;object-fit:cover;background:#e6f2ec;flex:none}
 .recItem .t{font-weight:700;font-size:15px}
@@ -628,6 +707,13 @@ background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 50%,transparent 51%
   <div class="rowBtns"><button class="primary" id="geoGameStart">开始一局</button><button class="ghost" id="geoGameClose">关闭</button></div>
 </div>
 
+<!-- 1.54 探索面板 -->
+<div class="sheet" id="exploreSheet">
+  <div class="handle"></div><h2>✦ 足迹星图 · 探索面板</h2>
+  <div id="exploreBody"></div>
+  <div class="rowBtns"><button class="ghost" id="exploreClose">关闭</button></div>
+</div>
+
 <!-- 3D 地球视图 -->
 <div id="globeView" class="open">
   <div id="globeCanvas"></div>
@@ -691,6 +777,8 @@ background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 50%,transparent 51%
     <div id="playCountG" style="position:absolute;top:calc(env(safe-area-inset-top,0px) + 64px);right:14px;background:rgba(10,20,32,.75);color:#fff;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:700">0 / 0</div>
     <div id="playBigG" style="position:absolute;left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.75)"><div class="pbName" style="font-size:38px;font-weight:800;letter-spacing:2px"></div><div class="pbSub" style="font-size:14px;opacity:.9;margin-top:3px"></div></div>
     <div id="globePlayPlane"></div>
+    <div id="playSpeedWrap"><div id="playSpeedLab"><span>📈 这一段的速度</span><b id="playSpeedNow"></b></div>
+    <canvas id="playSpeedCurve" width="640" height="88"></canvas></div>
     <div style="position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);display:flex;gap:10px;justify-content:center;pointer-events:auto">
       <button id="globePlayPause" style="border:0;border-radius:999px;padding:12px 26px;font-size:15px;font-weight:700;background:rgba(255,255,255,.94);color:#0b7a5c">⏸ 暂停</button>
       <button id="globePlaySpeed" style="border:0;border-radius:999px;padding:12px 18px;font-size:15px;font-weight:700;background:rgba(10,20,32,.8);color:#fff">1× 倍速</button>
@@ -729,6 +817,29 @@ background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 50%,transparent 51%
 
 <div id="scrim"></div>
 <div id="lightbox"><img id="lightboxImg" alt=""><button class="lbClose" id="lightboxClose">✕</button></div>
+<div id="cityCapsule"></div>
+<div id="arrivalCard"><div class="acBurst"></div>
+  <div class="acStars">✦ ✦ ✦</div>
+  <div class="acTitle">新城市点亮</div>
+  <div class="acCity" id="acCity"></div>
+  <div class="acSub" id="acSub"></div>
+  <div class="acBar"><i id="acBarFill" style="width:0%"></i></div>
+  <div class="acSub" id="acPct"></div>
+  <button class="acBtn" id="acClose">收下这颗星 ✦</button>
+</div>
+<div id="starCard">
+  <div class="scHead"><span class="scStar">✦</span> 我的足迹星图
+    <button id="starExploreBtn" title="探索面板">📊 探索</button>
+    <button id="starFogBtn" title="点亮层开关">🌫️ 点亮</button>
+    <button id="starFoldBtn" title="收起/展开">收起</button></div>
+  <div class="scRow">
+    <div class="scItem"><div class="scNum" id="starWorld">0</div><div class="scLab">🌍 世界</div></div>
+    <div class="scItem"><div class="scNum" id="starCities">0</div><div class="scLab">🏙️ 城市</div></div>
+    <div class="scItem"><div class="scNum" id="starCorners">0</div><div class="scLab">🧩 角落</div></div>
+    <div class="scItem gold"><div class="scNum" id="starPlaces">0</div><div class="scLab">📸 地点</div></div>
+    <div class="scItem gold"><div class="scNum" id="starMiles">0</div><div class="scLab">👣 轨迹 km</div></div>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script src="leaflet/leaflet.js"></script>
@@ -1031,6 +1142,8 @@ function updateFogStat(){
   el.textContent=(fogOn?"🌫️":"👁️")+" 已探索 "+fmtArea(exploredAreaM2())
     +" · 轨迹 "+track.length+" 点"+(fogOn?"":"（迷雾已关，点按打开）");
   $("btnFog").classList.toggle("off",!fogOn);
+  if(typeof scheduleCityRefresh==="function")scheduleCityRefresh();
+  if(typeof updateStarCard==="function"&&typeof cityDataReady!=="undefined"&&cityDataReady)updateStarCard();
 }
 /* 迷雾 canvas */
 map.createPane("fogPane");
@@ -1072,6 +1185,9 @@ function drawFog(){
   ctx.setTransform(dpr,0,0,dpr,mx*dpr,my*dpr);
   ctx.clearRect(-mx,-my,cw,ch);
   if(!fogOn||pickMode||document.querySelector(".sheet.open"))return; // 关迷雾/选点/面板打开时不遮，看清地图
+  /* 1.54 星图接棒：城市/区县点亮层就绪后，低缩放不再铺整屏灰雾
+     （灰色区域改成行政区点亮）；街道级(z>=12)保留细挖洞看走过的路 */
+  if(typeof cityDataReady!=="undefined"&&cityDataReady&&map.getZoom()<12)return;
   ctx.globalCompositeOperation="source-over";
   ctx.fillStyle="rgba(16,24,40,0.55)";
   ctx.fillRect(-mx,-my,cw,ch);
@@ -1111,21 +1227,682 @@ function setFog(on){
   fogOn=on;
   try{localStorage.setItem(FOG_KEY,on?"1":"0")}catch(e){}
   updateFogStat();scheduleFogDraw();
-  toast(on?"迷雾已打开：走过的地方会亮起来":"迷雾已关，地图全显");
+  if(typeof refreshCityLit==="function"&&cityDataReady)refreshCityLit(true);
+  toast(on?"点亮层已打开：去过的城市整块亮起来":"点亮层已关，地图全显");
 }
 $("btnFog").onclick=function(){setFog(!fogOn)};
 $("fogStat").onclick=function(){setFog(!fogOn)};
 
+
+/* ---------- 1.54 足迹星图：城市整块点亮 + 区县马赛克 + 统计卡 ----------
+   自创表达（借「行政区点亮」原理，不抄任何一家布局配色）：
+   - 去过的城市整块亮起青色光晕，带照片打卡的城市核心转暖金（照片点亮）
+   - 放大到城市级，区县像马赛克瓷砖逐块点亮（角落），未去的暗蓝灰
+   - 底部「足迹星图」深空玻璃卡：世界/城市/角落/地点/轨迹里程
+   - 顶部胶囊：正在点亮的城市 + 区县面积探索百分比
+   数据：city-data.js（DataV 中国地级市+区县，GCJ-02 已转 WGS-84；
+   Natural Earth 全球一级行政区），懒加载，不挡首屏/打卡。 */
+var cityLit={},districtLit={},cityPhotoCnt={},cityFirstAt={},districtFirstAt={},cityDataReady=false,cityDataLoading=false;
+var _cityGrid=null,_distGrid=null,_cityById={},_distByParent={};
+var _cityRefreshTimer=0,_citySig="",_cityCelebratedInit=false;
+var _acTimer=0;
+function showArrivalCard(cityId,newDistIds){
+  var c=_cityById[cityId];if(!c)return;
+  var ex=cityExploreInfo(c);
+  var distNames=(newDistIds||[]).map(function(id){
+    var d=(window.DISTRICT_REGIONS||[]).filter(function(x){return x[0]===id})[0];
+    return d?d[1]:null}).filter(Boolean);
+  $("acCity").textContent=c[1];
+  $("acSub").textContent=(c[2]!=="中国"?c[2]+" · ":"")
+    +(distNames.length?("从 "+distNames.slice(0,3).join("、")+" 开始点亮"):"星图又亮了一块")
+    +((cityPhotoCnt[cityId]||0)>0?(" · ✦"+cityPhotoCnt[cityId]+" 张照片"):"");
+  var pct=ex?ex.pct:100;
+  $("acPct").textContent=ex?("探索 "+(pct>=10?Math.round(pct):pct.toFixed(1))+"% · 角落 "
+    +ex.litDistricts+"/"+ex.totalDistricts):"整城点亮";
+  var card=$("arrivalCard");
+  card.classList.remove("show");void card.offsetWidth;
+  $("acBarFill").style.width="0%";
+  card.classList.add("show");
+  setTimeout(function(){$("acBarFill").style.width=Math.min(100,Math.max(3,pct))+"%"},60);
+  clearTimeout(_acTimer);
+  _acTimer=setTimeout(function(){card.classList.remove("show")},5200);
+}
+function pulseStarCard(){var el=$("starCard");if(!el)return;el.classList.remove("litPulse");void el.offsetWidth;el.classList.add("litPulse");var cap=$("cityCapsule");if(cap){cap.classList.remove("litPulse");void cap.offsetWidth;cap.classList.add("litPulse")}}
+function loadCityData(cb){
+  if(cityDataReady){if(cb)cb(true);return}
+  if(cityDataLoading){setTimeout(function(){loadCityData(cb)},300);return}
+  cityDataLoading=true;
+  var sc=document.createElement("script");sc.src="city-data.js";
+  sc.onload=function(){cityDataLoading=false;
+    if(window.CITY_REGIONS){cityDataReady=true;buildCityIndex();refreshCityLit(true)}
+    if(cb)cb(cityDataReady)};
+  sc.onerror=function(){cityDataLoading=false;if(cb)cb(false)};
+  document.head.appendChild(sc);
+}
+function buildGridIndex(regions){
+  var grid={};
+  regions.forEach(function(r,idx){
+    var b=r[5];
+    var x0=Math.floor(b[0]/2),x1=Math.floor(b[2]/2),y0=Math.floor(b[1]/2),y1=Math.floor(b[3]/2);
+    if((x1-x0+1)*(y1-y0+1)>400){(grid.big=grid.big||[]).push(idx);return}
+    for(var x=x0;x<=x1;x++)for(var y=y0;y<=y1;y++){
+      var k=x+":"+y;(grid[k]=grid[k]||[]).push(idx);
+    }
+  });
+  return grid;
+}
+function buildCityIndex(){
+  _cityGrid=buildGridIndex(window.CITY_REGIONS);
+  _distGrid=buildGridIndex(window.DISTRICT_REGIONS||[]);
+  _cityById={};_distByParent={};
+  window.CITY_REGIONS.forEach(function(r){_cityById[r[0]]=r});
+  (window.DISTRICT_REGIONS||[]).forEach(function(d){
+    (_distByParent[d[2]]=_distByParent[d[2]]||[]).push(d);
+  });
+}
+function pointInRing(lng,lat,ring){
+  var inside=false;
+  for(var i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
+    var xi=ring[i],yi=ring[i+1],xj=ring[j],yj=ring[j+1];
+    if(((yi>lat)!==(yj>lat))&&(lng<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside;
+  }
+  return inside;
+}
+function pointInRegion(lng,lat,r){
+  var b=r[5];
+  if(lng<b[0]||lng>b[2]||lat<b[1]||lat>b[3])return false;
+  var polys=r[6];
+  for(var i=0;i<polys.length;i++){
+    if(!pointInRing(lng,lat,polys[i][0]))continue;
+    var hole=false;
+    for(var k=1;k<polys[i].length;k++)if(pointInRing(lng,lat,polys[i][k])){hole=true;break}
+    if(!hole)return true;
+  }
+  return false;
+}
+function regionAt(lng,lat,regions,grid){
+  if(!regions||!grid)return null;
+  var cand=(grid[Math.floor(lng/2)+":"+Math.floor(lat/2)]||[]).concat(grid.big||[]);
+  var best=null,bestArea=1e18;
+  for(var i=0;i<cand.length;i++){
+    var r=regions[cand[i]];
+    if(pointInRegion(lng,lat,r)){
+      var b=r[5],a=(b[2]-b[0])*(b[3]-b[1]);
+      if(a<bestArea){bestArea=a;best=r} /* 重叠时取更小的（飞地/直辖市优先） */
+    }
+  }
+  return best;
+}
+function computeCityLit(){
+  cityLit={};districtLit={};cityPhotoCnt={};cityFirstAt={};districtFirstAt={};
+  var lastCity=null,lastDist=null;
+  function visit(lat,lng,isRecord,ts){
+    if(!isFinite(lat)||!isFinite(lng))return;
+    var c=(lastCity&&pointInRegion(lng,lat,lastCity))?lastCity
+      :regionAt(lng,lat,window.CITY_REGIONS,_cityGrid);
+    if(c){lastCity=c;cityLit[c[0]]=1;
+      if(ts&&(!cityFirstAt[c[0]]||ts<cityFirstAt[c[0]]))cityFirstAt[c[0]]=ts;
+      if(isRecord)cityPhotoCnt[c[0]]=(cityPhotoCnt[c[0]]||0)+1;}
+    var d=(lastDist&&pointInRegion(lng,lat,lastDist))?lastDist
+      :regionAt(lng,lat,window.DISTRICT_REGIONS,_distGrid);
+    if(d){lastDist=d;districtLit[d[0]]=1;
+      if(ts&&(!districtFirstAt[d[0]]||ts<districtFirstAt[d[0]]))districtFirstAt[d[0]]=ts;
+      if(!cityLit[d[2]]){cityLit[d[2]]=1;
+        if(ts&&(!cityFirstAt[d[2]]||ts<cityFirstAt[d[2]]))cityFirstAt[d[2]]=ts}}
+  }
+  for(var i=0;i<track.length;i++)visit(track[i][0],track[i][1],false,track[i][2]);
+  records.forEach(function(r){visit(r.lat,r.lng,true,r.ts||r.time||0)});
+  if(currentPos)visit(currentPos.lat,currentPos.lng,false,Date.now());
+}
+function scheduleCityRefresh(){
+  if(!cityDataReady)return;
+  var sig=track.length+"|"+records.length+"|"+(track.length?track[track.length-1][2]:0);
+  if(sig===_citySig)return;
+  clearTimeout(_cityRefreshTimer);
+  _cityRefreshTimer=setTimeout(function(){refreshCityLit(false)},2500);
+}
+function refreshCityLit(force){
+  if(!cityDataReady)return;
+  var sig=track.length+"|"+records.length+"|"+(track.length?track[track.length-1][2]:0)
+    +"|"+records.map(function(r){return r.id}).join(",");
+  if(!force&&sig===_citySig)return;
+  var prevCities=cityDataReady?Object.keys(cityLit):[];
+  var prevDistricts=cityDataReady?Object.keys(districtLit):[];
+  var firstCompute=!prevCities.length&&!prevDistricts.length&&!_cityCelebratedInit;
+  _citySig=sig;
+  computeCityLit();
+  /* 1.54 自研：新点亮庆祝（首次计算不庆祝，免得一打开刷屏） */
+  if(!firstCompute){
+    var newCities=Object.keys(cityLit).filter(function(id){return prevCities.indexOf(id)<0});
+    var newDists=Object.keys(districtLit).filter(function(id){return prevDistricts.indexOf(id)<0});
+    if(newCities.length){
+      showArrivalCard(newCities[0],newDists);
+      pulseStarCard();
+    }else if(newDists.length){
+      toast("🧩 新角落点亮 +"+newDists.length);
+      pulseStarCard();
+    }
+  }
+  _cityCelebratedInit=true;
+  renderCityLeaflet();renderCityGlobe();renderCityStreet();updateStarCard();updateCityCapsule();
+}
+/* ---- 平面图（Leaflet） ---- */
+var _cityLayer=null,_distLayer=null,_cityLabelLayer=null;
+function regionLatLngs(r){
+  return r[6].map(function(poly){
+    return poly.map(function(ring){
+      var pts=[];
+      for(var i=0;i<ring.length;i+=2)pts.push([ring[i+1],ring[i]]);
+      return pts;
+    });
+  });
+}
+function cityStyle(r){
+  var z=map.getZoom();
+  var lit=!!cityLit[r[0]],photo=(cityPhotoCnt[r[0]]||0)>0;
+  /* 城市级以下整城高亮；放大到区县级后城市层退成淡淡底光，区县马赛克接棒 */
+  var fade=z<=8?1:z>=11?0.25:1-(z-8)/3*0.75;
+  if(!fogOn)return{fillOpacity:0,opacity:0};
+  return lit
+    ?{color:photo?"#ffd166":"#7ef0d4",weight:1.2,opacity:0.9*fade,
+      fillColor:photo?"#ffb84c":"#12c2b8",fillOpacity:(photo?0.52:0.58)*fade}
+    :{color:"rgba(140,170,200,0.35)",weight:0.6,opacity:0.5*fade,
+      fillColor:"#0d1b2e",fillOpacity:0.42*fade};
+}
+function distStyle(d){
+  var z=map.getZoom();
+  if(!fogOn||z<8)return{fillOpacity:0,opacity:0};
+  var lit=!!districtLit[d[0]];
+  var fade=z>=13?0.45:1; /* 街道级变淡，不挡看路 */
+  return lit
+    ?{color:"#a7fff2",weight:1,opacity:0.85*fade,fillColor:"#17d6c8",fillOpacity:0.55*fade}
+    :{color:"rgba(150,180,210,0.4)",weight:0.7,opacity:0.6*fade,
+      fillColor:"#10233c",fillOpacity:0.38*fade};
+}
+function renderCityLeaflet(){
+  if(!cityDataReady||typeof L==="undefined")return;
+  if(!map.getPane("cityPane")){
+    map.createPane("cityPane");map.getPane("cityPane").style.zIndex=440;
+    map.getPane("cityPane").style.pointerEvents="none";
+    map.createPane("distPane");map.getPane("distPane").style.zIndex=445;
+    map.getPane("distPane").style.pointerEvents="none";
+  }
+  if(_cityLayer)map.removeLayer(_cityLayer);
+  if(_distLayer)map.removeLayer(_distLayer);
+  if(_cityLabelLayer)map.removeLayer(_cityLabelLayer);
+  _cityLayer=L.layerGroup();_distLayer=L.layerGroup();_cityLabelLayer=L.layerGroup();
+  var bnd=map.getBounds().pad(0.6),z=map.getZoom();
+  window.CITY_REGIONS.forEach(function(r){
+    var b=r[5];
+    if(b[2]<bnd.getWest()||b[0]>bnd.getEast()||b[3]<bnd.getSouth()||b[1]>bnd.getNorth())return;
+    L.polygon(regionLatLngs(r),Object.assign({pane:"cityPane",interactive:false},cityStyle(r)))
+      .addTo(_cityLayer);
+    if(cityLit[r[0]]&&z>=4&&z<=10){
+      var photo=(cityPhotoCnt[r[0]]||0)>0;
+      L.marker([r[4],r[3]],{pane:"cityPane",interactive:false,
+        icon:L.divIcon({className:"",iconSize:[0,0],
+          html:'<div class="cityDot'+(photo?" gold":"")+'"></div><div class="cityName">'
+            +esc(r[1])+(photo?' <span class="cityPhotoN">✦'+cityPhotoCnt[r[0]]+"</span>":"")+"</div>"})})
+        .addTo(_cityLabelLayer);
+    }
+  });
+  if(z>=8){
+    (window.DISTRICT_REGIONS||[]).forEach(function(d){
+      var b=d[5];
+      if(b[2]<bnd.getWest()||b[0]>bnd.getEast()||b[3]<bnd.getSouth()||b[1]>bnd.getNorth())return;
+      L.polygon(regionLatLngs(d),Object.assign({pane:"distPane",interactive:false},distStyle(d)))
+        .addTo(_distLayer);
+      if(districtLit[d[0]]&&z>=10&&z<=13){
+        L.marker([d[4],d[3]],{pane:"distPane",interactive:false,
+          icon:L.divIcon({className:"",iconSize:[0,0],
+            html:'<div class="distName">'+esc(d[1])+"</div>"})}).addTo(_cityLabelLayer);
+      }
+    });
+  }
+  _cityLayer.addTo(map);_distLayer.addTo(map);_cityLabelLayer.addTo(map);
+}
+/* ---- 地球（Three 等距圆柱贴图层） ---- */
+function drawCityTexture(){
+  var W=4096,H=2048,cv=document.createElement("canvas");
+  cv.width=W;cv.height=H;
+  var g=cv.getContext("2d");
+  function path(r){
+    r[6].forEach(function(poly){
+      poly.forEach(function(ring){
+        g.beginPath();
+        for(var i=0;i<ring.length;i+=2){
+          var x=(ring[i]+180)/360*W,y=(90-ring[i+1])/180*H;
+          if(i===0)g.moveTo(x,y);
+          else{
+            var px=(ring[i-2]+180)/360*W;
+            if(Math.abs(x-px)>W/2)g.moveTo(x,y);else g.lineTo(x,y);
+          }
+        }
+        g.closePath();
+      });
+    });
+  }
+  if(fogOn){
+    window.CITY_REGIONS.forEach(function(r){
+      var lit=!!cityLit[r[0]],photo=(cityPhotoCnt[r[0]]||0)>0;
+      path(r);
+      g.fillStyle=lit?(photo?"rgba(255,184,76,0.50)":"rgba(18,194,184,0.55)")
+                     :"rgba(10,22,40,0.38)";
+      g.fill("evenodd");
+      g.strokeStyle=lit?"rgba(167,255,242,0.85)":"rgba(140,170,200,0.28)";
+      g.lineWidth=lit?2:1;g.stroke();
+    });
+    /* 点亮城市白点/金点 */
+    window.CITY_REGIONS.forEach(function(r){
+      if(!cityLit[r[0]])return;
+      var x=(r[3]+180)/360*W,y=(90-r[4])/180*H;
+      g.beginPath();g.arc(x,y,(cityPhotoCnt[r[0]]||0)>0?7:5,0,Math.PI*2);
+      g.fillStyle=(cityPhotoCnt[r[0]]||0)>0?"#ffd166":"#ffffff";g.fill();
+      g.strokeStyle="rgba(10,30,40,0.8)";g.lineWidth=2;g.stroke();
+    });
+  }
+  return cv;
+}
+function renderCityGlobe(){
+  if(!cityDataReady||typeof globe==="undefined"||!globe.group||typeof THREE==="undefined")return;
+  var cv=drawCityTexture();
+  if(globe._cityMesh){
+    globe._cityMesh.material.map.image=cv;
+    globe._cityMesh.material.map.needsUpdate=true;
+    globe._cityMesh.visible=fogOn;
+    return;
+  }
+  var tex=new THREE.CanvasTexture(cv);
+  tex.anisotropy=4;
+  var mesh=new THREE.Mesh(new THREE.SphereGeometry(1.0025,96,72),
+    new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
+  mesh.renderOrder=1;
+  globe.group.add(mesh);globe._cityMesh=mesh;
+}
+/* ---- 3D 街道（MapLibre GeoJSON 层） ---- */
+function cityGeoJSON(){
+  return{type:"FeatureCollection",features:window.CITY_REGIONS.map(function(r){
+    return{type:"Feature",
+      properties:{id:r[0],name:r[1],lit:cityLit[r[0]]?1:0,photo:(cityPhotoCnt[r[0]]||0)>0?1:0},
+      geometry:{type:"MultiPolygon",coordinates:r[6].map(function(poly){
+        return poly.map(function(ring){
+          var pts=[];for(var i=0;i<ring.length;i+=2)pts.push([ring[i],ring[i+1]]);
+          return pts;
+        });
+      })}};
+  })};
+}
+function distGeoJSON(){
+  return{type:"FeatureCollection",features:(window.DISTRICT_REGIONS||[]).map(function(d){
+    return{type:"Feature",properties:{id:d[0],name:d[1],lit:districtLit[d[0]]?1:0},
+      geometry:{type:"MultiPolygon",coordinates:d[6].map(function(poly){
+        return poly.map(function(ring){
+          var pts=[];for(var i=0;i<ring.length;i+=2)pts.push([ring[i],ring[i+1]]);
+          return pts;
+        });
+      })}};
+  })};
+}
+function renderCityStreet(){
+  if(!cityDataReady||typeof street3d==="undefined"||!street3d.map)return;
+  var m=street3d.map;
+  if(!m.isStyleLoaded||!m.isStyleLoaded())return;
+  try{
+    if(!m.getSource("cityLit")){
+      m.addSource("cityLit",{type:"geojson",data:cityGeoJSON()});
+      m.addSource("distLit",{type:"geojson",data:distGeoJSON()});
+      var before=m.getLayer("building-3d")?"building-3d":undefined;
+      m.addLayer({id:"city-lit-fill",type:"fill",source:"cityLit",maxzoom:24,
+        paint:{"fill-color":["case",["==",["get","photo"],1],"#ffb84c",
+                              ["==",["get","lit"],1],"#12c2b8","#0d1b2e"],
+               "fill-opacity":["interpolate",["linear"],["zoom"],
+                 2,["case",["==",["get","lit"],1],0.55,0.40],
+                 8,["case",["==",["get","lit"],1],0.50,0.36],
+                 11,["case",["==",["get","lit"],1],0.16,0.10],
+                 14,["case",["==",["get","lit"],1],0.08,0.04]]}},before);
+      m.addLayer({id:"city-lit-line",type:"line",source:"cityLit",maxzoom:24,
+        paint:{"line-color":["case",["==",["get","lit"],1],"#a7fff2","rgba(140,170,200,0.4)"],
+               "line-width":["interpolate",["linear"],["zoom"],3,0.6,8,1.4,12,1],
+               "line-opacity":0.8}},before);
+      m.addLayer({id:"dist-lit-fill",type:"fill",source:"distLit",minzoom:7.5,maxzoom:24,
+        paint:{"fill-color":["case",["==",["get","lit"],1],"#17d6c8","#10233c"],
+               "fill-opacity":["interpolate",["linear"],["zoom"],
+                 7.5,["case",["==",["get","lit"],1],0.55,0.36],
+                 11,["case",["==",["get","lit"],1],0.50,0.32],
+                 14,["case",["==",["get","lit"],1],0.22,0.14]]}},before);
+      m.addLayer({id:"dist-lit-line",type:"line",source:"distLit",minzoom:7.5,maxzoom:24,
+        paint:{"line-color":["case",["==",["get","lit"],1],"#a7fff2","rgba(150,180,210,0.45)"],
+               "line-width":1,"line-opacity":0.75}},before);
+    }else{
+      m.getSource("cityLit").setData(cityGeoJSON());
+      m.getSource("distLit").setData(distGeoJSON());
+    }
+    ["city-lit-fill","city-lit-line","dist-lit-fill","dist-lit-line"].forEach(function(id){
+      if(m.getLayer(id))m.setLayoutProperty(id,"visibility",fogOn?"visible":"none");
+    });
+  }catch(e){}
+}
+/* ---- 统计卡 + 胶囊 ---- */
+function regionAreaDeg(r){
+  if(r._area!=null)return r._area;
+  var total=0;
+  r[6].forEach(function(poly){
+    poly.forEach(function(ring,ri){
+      var a=0;
+      for(var i=0;i<ring.length-2;i+=2)a+=ring[i]*ring[i+3]-ring[i+2]*ring[i+1];
+      total+=(ri===0?1:-1)*Math.abs(a/2);
+    });
+  });
+  r._area=Math.max(total,1e-9);return r._area;
+}
+function cityExploreInfo(city){
+  var dists=_distByParent[city[0]]||[];
+  if(!dists.length)return null;
+  var litA=0,allA=0,litN=0;
+  dists.forEach(function(d){
+    allA+=regionAreaDeg(d);
+    if(districtLit[d[0]]){litA+=regionAreaDeg(d);litN++}
+  });
+  return{pct:allA?Math.round(litA/allA*1000)/10:0,litDistricts:litN,totalDistricts:dists.length};
+}
+function starStats(){
+  var countries={},cities=0;
+  Object.keys(cityLit).forEach(function(id){
+    var r=_cityById[id];if(!r)return;
+    cities++;countries[r[2]]=1;
+  });
+  return{world:Object.keys(countries).length,cities:cities,
+    corners:Object.keys(districtLit).length,places:records.length,
+    mileageKm:trackMileageM(track)/1000};
+}
+function updateStarCard(){
+  var el=$("starCard");if(!el||!cityDataReady)return;
+  var s=starStats();
+  $("starWorld").textContent=s.world;
+  $("starCities").textContent=s.cities;
+  $("starCorners").textContent=s.corners;
+  $("starPlaces").textContent=s.places;
+  $("starMiles").textContent=s.mileageKm>=100?Math.round(s.mileageKm)
+    :s.mileageKm.toFixed(1);
+  el.style.display="";
+  var fs=$("fogStat");if(fs)fs.style.display="none"; /* 统计并入星图卡 */
+}
+var _capsuleKey="";
+function updateCityCapsule(){
+  var el=$("cityCapsule");if(!el||!cityDataReady)return;
+  var center=null;
+  try{
+    if(typeof globe!=="undefined"&&globe.open&&globe.loaded&&globe.group
+       &&!(globe._cd>5.5)&&!globe._lock)center=globeCenterLatLng();
+    else if(typeof street3d!=="undefined"&&street3d.open&&street3d.map){
+      var c=street3d.map.getCenter();center={lat:c.lat,lng:c.lng};
+    }else{var mc=map.getCenter();center={lat:mc.lat,lng:mc.lng}}
+  }catch(e){}
+  if(!center){el.style.display="none";return}
+  var city=regionAt(center.lng,center.lat,window.CITY_REGIONS,_cityGrid);
+  if(!city){el.style.display="none";_capsuleKey="";return}
+  var ex=cityExploreInfo(city);
+  var key=city[0]+"|"+(ex?ex.pct:"")+"|"+(cityLit[city[0]]?1:0);
+  if(key===_capsuleKey&&el.style.display!=="none")return;
+  _capsuleKey=key;
+  el.innerHTML="✦ 正在点亮 · <b>"+esc(city[1])+"</b>"
+    +(ex?" · 探索 "+ex.pct+"%（角落 "+ex.litDistricts+"/"+ex.totalDistricts+"）"
+        :(cityLit[city[0]]?" · 已点亮":" · 还没去过"));
+  el.style.display="";
+}
+map.on("moveend zoomend",function(){
+  if(cityDataReady){renderCityLeaflet();updateCityCapsule()}
+});
+setInterval(function(){if(cityDataReady)updateCityCapsule()},2000);
+setTimeout(function(){loadCityData()},1200); /* 首屏后懒加载，不挡打卡 */
+
+
+/* ---------- 1.54 平滑定位：插值 + 预测 + 方向箭头 ----------
+   根因：watchPosition 回调间隔不均（1~5 秒一跳），蓝点直接 setLatLng
+   就是停滞后跳变。改法：真实定位只更新目标点，显示位置 dispPos 由
+   rAF 逐帧向「按当前速度预测的位置」平滑靠拢（临界阻尼式 lerp），
+   预测最多外推 2.5 秒并衰减，停下不会冲过头；大跳变（>600m，
+   如刚开定位/信号恢复）直接吸附不滑行。方向箭头按 heading 平滑旋转。 */
+var dispPos=null,_locVel={lat:0,lng:0},_locFixAt=0,_locHeading=null,_dispHeading=null,_accWarnAt=0;
+var _locRaf=0,_locLastFrame=0;
+function locArrowHtml(){
+  return '<div class="blueDotWrap"><div class="blueCone"></div><div class="blueDot"></div></div>';
+}
+function feedLocation(lat,lng,heading,speed){
+  var now=Date.now();
+  if(currentPos&&_locFixAt){
+    var dt=(now-_locFixAt)/1000;
+    if(dt>0.3&&dt<15){
+      var vLat=(lat-currentPos.lat)/dt,vLng=(lng-currentPos.lng)/dt;
+      var spd=distM(currentPos.lat,currentPos.lng,lat,lng)/dt;
+      if(spd<60){ /* 异常跳点不进速度估计 */
+        _locVel.lat=_locVel.lat*0.55+vLat*0.45;
+        _locVel.lng=_locVel.lng*0.55+vLng*0.45;
+      }
+    }
+  }
+  if(heading!=null&&isFinite(heading)&&speed!=null&&speed>0.8)_locHeading=heading;
+  else if(Math.abs(_locVel.lat)+Math.abs(_locVel.lng)>0.000002){
+    _locHeading=(Math.atan2(_locVel.lng*Math.cos(lat*Math.PI/180),_locVel.lat)
+      *180/Math.PI+360)%360;
+  }
+  _locFixAt=now;
+  if(!dispPos||distM(dispPos.lat,dispPos.lng,lat,lng)>600){
+    dispPos={lat:lat,lng:lng};_dispHeading=_locHeading;
+  }
+  startLocAnim();
+}
+function startLocAnim(){
+  if(_locRaf)return;
+  _locLastFrame=performance.now();
+  var step=function(now){
+    _locRaf=requestAnimationFrame(step);
+    var dt=Math.min(0.1,(now-_locLastFrame)/1000);_locLastFrame=now;
+    if(!dispPos||!currentPos)return;
+    /* 预测目标：真实位置 + 速度×外推（距上次定位越久外推越多，上限2.5秒） */
+    var sinceFix=Math.min(2.5,(Date.now()-_locFixAt)/1000);
+    var tLat=currentPos.lat+_locVel.lat*sinceFix;
+    var tLng=currentPos.lng+_locVel.lng*sinceFix;
+    var gap=distM(dispPos.lat,dispPos.lng,tLat,tLng);
+    if(gap>600){dispPos.lat=tLat;dispPos.lng=tLng}
+    else{
+      var k=1-Math.exp(-dt*3.2); /* 时间常数约0.3秒：跟得上又不抖 */
+      dispPos.lat+=(tLat-dispPos.lat)*k;
+      dispPos.lng+=(tLng-dispPos.lng)*k;
+    }
+    if(_locHeading!=null){
+      if(_dispHeading==null)_dispHeading=_locHeading;
+      var dh=((_locHeading-_dispHeading+540)%360)-180;
+      _dispHeading=(_dispHeading+dh*(1-Math.exp(-dt*5))+360)%360;
+    }
+    applyDispPos();
+    /* 静止且已贴合目标就停帧省电，下次定位再启动 */
+    if(gap<0.4&&Date.now()-_locFixAt>4000){
+      cancelAnimationFrame(_locRaf);_locRaf=0;
+    }
+  };
+  _locRaf=requestAnimationFrame(step);
+}
+function applyDispPos(){
+  if(!dispPos)return;
+  var rot=_dispHeading==null?0:_dispHeading;
+  if(currentMarker){
+    currentMarker.setLatLng([dispPos.lat,dispPos.lng]);
+    var el=currentMarker.getElement();
+    if(el){var cone=el.querySelector(".blueCone");
+      if(cone){cone.style.transform="rotate("+rot+"deg)";
+        cone.style.opacity=_locHeading==null?"0":"1"}}
+  }
+  if(accuracyCircle)accuracyCircle.setLatLng([dispPos.lat,dispPos.lng]);
+  if(typeof street3d!=="undefined"&&street3d.meMarker){
+    street3d.meMarker.setLngLat([dispPos.lng,dispPos.lat]);
+    var me=street3d.meMarker.getElement();
+    if(me){var c2=me.querySelector(".blueCone");
+      if(c2){c2.style.transform="rotate("+rot+"deg)";
+        c2.style.opacity=_locHeading==null?"0":"1"}}
+  }
+  if(typeof globe!=="undefined"&&globe.meSprite&&typeof latLngVec3==="function"){
+    globe.meSprite.position.copy(latLngVec3(dispPos.lat,dispPos.lng,1.01));
+    if(globe.meSprite.material)globe.meSprite.material.rotation=-rot*Math.PI/180;
+  }
+}
+
+/* 星图卡按钮 */
+$("starFoldBtn").onclick=function(){
+  var c=$("starCard");c.classList.toggle("collapsed");
+  this.textContent=c.classList.contains("collapsed")?"展开":"收起";
+};
+
+/* ---------- 1.54 探索面板（自创星图风格） ----------
+   城市卡片（百分比圆环+角落数+已点亮区县名）、Top 排行、
+   最新点亮、按年时间线、全部探索面积 km²。 */
+function regionAreaKm2(r){
+  return regionAreaDeg(r)*111.32*110.54*Math.cos(r[4]*Math.PI/180);
+}
+function exploredAreaKm2(){
+  var total=0,countedCity={};
+  Object.keys(districtLit).forEach(function(id){
+    var d=null;
+    (window.DISTRICT_REGIONS||[]).some(function(x){if(x[0]===id){d=x;return true}return false});
+    if(d){total+=regionAreaKm2(d);countedCity[d[2]]=1}
+  });
+  Object.keys(cityLit).forEach(function(id){
+    if(countedCity[id])return;
+    var r=_cityById[id];if(r)total+=regionAreaKm2(r);
+  });
+  return total;
+}
+function ringSvg(pct){
+  var c=2*Math.PI*26,off=c*(1-Math.min(100,pct)/100);
+  return '<svg width="64" height="64" viewBox="0 0 64 64">'
+    +'<circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="6"/>'
+    +'<circle cx="32" cy="32" r="26" fill="none" stroke="url(#ringGrad)" stroke-width="6"'
+    +' stroke-linecap="round" stroke-dasharray="'+c.toFixed(1)+'" stroke-dashoffset="'+off.toFixed(1)+'"'
+    +' transform="rotate(-90 32 32)"/>'
+    +'<defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">'
+    +'<stop offset="0" stop-color="#17d6c8"/><stop offset="1" stop-color="#ffd166"/></linearGradient></defs>'
+    +'<text x="32" y="37" text-anchor="middle" fill="#fff" font-size="14" font-weight="800">'
+    +(pct>=10?Math.round(pct):pct.toFixed(1))+'%</text></svg>';
+}
+function fmtDateShort(ts){
+  if(!ts)return "";
+  var d=new Date(ts);
+  return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+}
+function openExplorePanel(){
+  if(!cityDataReady){toast("星图数据还在加载，稍等一下");loadCityData(function(){openExplorePanel()});return}
+  refreshCityLit(false);
+  var s=starStats(),area=exploredAreaKm2();
+  var cities=Object.keys(cityLit).map(function(id){
+    var r=_cityById[id];if(!r)return null;
+    var ex=cityExploreInfo(r);
+    var litNames=(_distByParent[id]||[]).filter(function(d){return districtLit[d[0]]})
+      .map(function(d){return d[1]});
+    return{r:r,ex:ex,litNames:litNames,photos:cityPhotoCnt[id]||0,
+      firstAt:cityFirstAt[id]||0,
+      pct:ex?ex.pct:100};
+  }).filter(Boolean);
+  cities.sort(function(a,b){return b.pct-a.pct||b.litNames.length-a.litNames.length});
+  var html="";
+  /* 1.54 自研：下一个角落——离你最近的未点亮区县，给探索一个小目标 */
+  if(currentPos&&(window.DISTRICT_REGIONS||[]).length){
+    var bestD=null,bestKm=1e18;
+    window.DISTRICT_REGIONS.forEach(function(d){
+      if(districtLit[d[0]])return;
+      var km=distM(currentPos.lat,currentPos.lng,d[4],d[3])/1000;
+      if(km<bestKm){bestKm=km;bestD=d}
+    });
+    if(bestD){
+      var parent=_cityById[bestD[2]];
+      html+='<div class="xpNext">🎯 下一个角落：<b>'+esc(bestD[1])+"</b>"
+        +(parent?"（"+esc(parent[1])+"）":"")
+        +" · 离你约 "+(bestKm<1?Math.round(bestKm*1000)+" 米":bestKm.toFixed(1)+" km")
+        +"<br>走过去，星图就多亮一格 ✦</div>";
+    }
+  }
+  html+='<div class="xpHero"><div class="xpArea">'+(area>=100?Math.round(area).toLocaleString():area.toFixed(1))
+    +'<small> km²</small></div><div class="xpAreaLab">✦ 全部探索面积（点亮区域）</div>'
+    +'<div class="xpHeroRow"><span>🌍 世界 '+s.world+'</span><span>🏙️ 城市 '+s.cities+'</span>'
+    +'<span>🧩 角落 '+s.corners+'</span><span>📸 地点 '+s.places+'</span>'
+    +'<span>👣 轨迹 '+(s.mileageKm>=100?Math.round(s.mileageKm):s.mileageKm.toFixed(1))+' km</span></div></div>';
+  if(!cities.length){
+    html+='<div class="empty">还没有点亮的城市<br>走出去，轨迹和打卡会自动点亮星图 ✦</div>';
+  }else{
+    html+='<div class="xpTitle">🏆 探索 Top</div>';
+    cities.slice(0,5).forEach(function(c,i){
+      html+='<div class="xpTop"><span class="xpRank">'+(i+1)+'</span><b>'+esc(c.r[1])+'</b>'
+        +'<span class="xpTopSub">'+(c.ex?("角落 "+c.ex.litDistricts+"/"+c.ex.totalDistricts):"整城点亮")
+        +(c.photos?' · ✦'+c.photos+" 张照片":"")+'</span>'
+        +'<span class="xpTopPct">'+(c.pct>=10?Math.round(c.pct):c.pct.toFixed(1))+'%</span></div>';
+    });
+    html+='<div class="xpTitle">🏙️ 已点亮城市</div>';
+    cities.forEach(function(c){
+      html+='<div class="xpCard"><div class="xpRing">'+ringSvg(c.pct)+'</div>'
+        +'<div class="xpCardBody"><div class="xpCity">'+esc(c.r[1])
+        +(c.r[2]!=="中国"?'<small> · '+esc(c.r[2])+"</small>":"")
+        +(c.photos?' <span class="xpGold">✦'+c.photos+"</span>":"")+"</div>"
+        +'<div class="xpSub">'+(c.ex?("角落 "+c.ex.litDistricts+" / "+c.ex.totalDistricts)
+            :"整城点亮")
+        +(c.firstAt?" · "+fmtDateShort(c.firstAt)+" 首次点亮":"")+"</div>"
+        +(c.litNames.length?'<div class="xpNames">'+c.litNames.map(function(n){
+            return "<span>"+esc(n)+"</span>"}).join("")+"</div>":"")
+        +"</div></div>";
+    });
+    var latest=cities.filter(function(c){return c.firstAt})
+      .sort(function(a,b){return b.firstAt-a.firstAt}).slice(0,8);
+    if(latest.length){
+      html+='<div class="xpTitle">🆕 最新点亮</div>';
+      latest.forEach(function(c){
+        html+='<div class="xpTop"><span class="xpRank">✦</span><b>'+esc(c.r[1])+'</b>'
+          +'<span class="xpTopSub">'+fmtDateShort(c.firstAt)+"</span></div>";
+      });
+    }
+    var byYear={};
+    cities.forEach(function(c){
+      if(!c.firstAt)return;
+      var y=new Date(c.firstAt).getFullYear();
+      (byYear[y]=byYear[y]||[]).push(c);
+    });
+    var years=Object.keys(byYear).sort().reverse();
+    if(years.length){
+      html+='<div class="xpTitle">🗓️ 按年时间线</div>';
+      years.forEach(function(y){
+        html+='<div class="xpYear"><div class="xpYearN">'+y+'</div><div class="xpYearCities">'
+          +byYear[y].sort(function(a,b){return a.firstAt-b.firstAt})
+            .map(function(c){return "<span>"+esc(c.r[1])+"<small> "
+              +(new Date(c.firstAt).getMonth()+1)+"月</small></span>"}).join("")
+          +"</div></div>";
+      });
+    }
+  }
+  $("exploreBody").innerHTML=html;
+  closeSheets();$("exploreSheet").classList.add("open");updateSheetUI();
+}
+
+$("starFogBtn").onclick=function(){setFog(!fogOn)};
+$("starExploreBtn").onclick=openExplorePanel;
+$("acClose").onclick=function(){$("arrivalCard").classList.remove("show")};
+$("exploreClose").onclick=dismissSheets;
 /* ---------- 定位 ---------- */
 function onPos(p){
+  /* 1.54 先喂平滑定位（算速度/方向），再更新真实位置；蓝点由 rAF 插值跟随 */
+  feedLocation(p.coords.latitude,p.coords.longitude,p.coords.heading,p.coords.speed);
   currentPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};
   if(!currentMarker){
-    currentMarker=L.marker([currentPos.lat,currentPos.lng],{icon:L.divIcon({className:"",html:'<div class="blueDot"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);
-    accuracyCircle=L.circle([currentPos.lat,currentPos.lng],{radius:currentPos.acc||30,color:"#1677ff",weight:1,fillOpacity:.12}).addTo(map);
+    currentMarker=L.marker([dispPos.lat,dispPos.lng],{icon:L.divIcon({className:"",html:locArrowHtml(),iconSize:[44,44],iconAnchor:[22,22]}),zIndexOffset:1000}).addTo(map);
+    accuracyCircle=L.circle([dispPos.lat,dispPos.lng],{radius:currentPos.acc||30,color:"#1677ff",weight:1,fillOpacity:.12}).addTo(map);
   }else{
-    currentMarker.setLatLng([currentPos.lat,currentPos.lng]);
-    accuracyCircle.setLatLng([currentPos.lat,currentPos.lng]).setRadius(currentPos.acc||30);
+    accuracyCircle.setRadius(currentPos.acc||30); /* 位置由 applyDispPos 逐帧跟随，不再跳变 */
   }
+  /* 1.54 自研：精度圈分级——绿=准(≤20m) 黄=一般(≤60m) 红=差，差太久提醒一次 */
+  if(accuracyCircle){
+    var acc=currentPos.acc||999;
+    accuracyCircle.setStyle({color:acc<=20?"#17d6c8":acc<=60?"#ffb84c":"#ff5a5a",
+      fillColor:acc<=20?"#17d6c8":acc<=60?"#ffb84c":"#ff5a5a",fillOpacity:.10});
+    if(acc>120&&Date.now()-_accWarnAt>300000){_accWarnAt=Date.now();
+      toast("定位精度有点差（约 "+Math.round(acc)+" 米），到开阔处会更准")}
+  }
+  locPowerTick(p);
   if(firstLocate){firstLocate=false;
     if(globe.open&&globe.loaded){orientGlobeTo(currentPos.lat,currentPos.lng);refreshGlobePoints()}
     else if(street3d.open&&street3d.map&&street3d.map.getZoom()<4)
@@ -1138,16 +1915,37 @@ function onPos(p){
 function onPosErr(e){
   if(firstLocate){firstLocate=false;toast("定位没成功：请允许定位权限，或点地图手动选位置")}
 }
-var _watchId=null;
+var _watchId=null,_stillSince=0,_locLowPower=false,_locPollTimer=0;
 function startWatch(){
   if(!navigator.geolocation||_watchId!=null)return;
-  _watchId=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  _locLowPower=false;
+  _watchId=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:0,timeout:10000});
+}
+/* 1.54 自研省电：静止 90 秒（速度<0.6m/s）停高频 watch，改 30 秒一查；
+   一旦动了立刻恢复高频跟随。后台轨迹记录走原生服务，不受影响。 */
+function locPowerTick(p){
+  var spd=(p.coords.speed!=null&&isFinite(p.coords.speed))?p.coords.speed
+    :Math.hypot(_locVel.lat,_locVel.lng)*111320;
+  if(spd>0.6){_stillSince=0;
+    if(_locLowPower){clearInterval(_locPollTimer);startWatch()}
+    return;
+  }
+  if(!_stillSince)_stillSince=Date.now();
+  if(!_locLowPower&&Date.now()-_stillSince>90000&&_watchId!=null){
+    stopWatch();_locLowPower=true;
+    _locPollTimer=setInterval(function(){
+      if(document.hidden)return;
+      navigator.geolocation.getCurrentPosition(onPos,function(){},
+        {enableHighAccuracy:true,maximumAge:0,timeout:10000});
+    },30000);
+  }
 }
 function stopWatch(){
   if(_watchId!=null&&navigator.geolocation){navigator.geolocation.clearWatch(_watchId);_watchId=null}
 }
 startWatch();
 document.addEventListener("visibilitychange",function(){
+  if(!document.hidden&&typeof _locLowPower!=="undefined"&&_locLowPower){clearInterval(_locPollTimer);_stillSince=0;startWatch()}
   if(document.hidden)stopWatch();else startWatch(); // 1.31 省电：切后台停高精度定位，回前台恢复
 });
 $("btnLocate").onclick=function(){
@@ -1236,7 +2034,7 @@ function updateSheetUI(){
   scheduleFogDraw(); // 面板打开时迷雾让开，关掉后恢复
 }
 function closeSheets(){
-  ["editorSheet","detailSheet","listSheet","privacySheet","loginSheet","friendsSheet","imageSheet","offlineSheet","searchSheet","importSheet","weatherSheet","rankSheet","trackFixSheet","weatherWallSheet","tagStatsSheet","moodStatsSheet","enhanceSheet","trashSheet","onThisDaySheet","tripsSheet","reelsSheet","geoGameSheet"].forEach(function(id){$(id).classList.remove("open")});
+  ["editorSheet","detailSheet","listSheet","privacySheet","loginSheet","friendsSheet","imageSheet","offlineSheet","searchSheet","importSheet","weatherSheet","rankSheet","trackFixSheet","weatherWallSheet","tagStatsSheet","moodStatsSheet","enhanceSheet","trashSheet","onThisDaySheet","tripsSheet","reelsSheet","geoGameSheet","exploreSheet"].forEach(function(id){$(id).classList.remove("open")});
   updateSheetUI();
 }
 function maybeReturnGlobe(forceOrient){
@@ -1619,6 +2417,19 @@ function glowTexture(inner,outer){
   g.fillStyle=grad;g.fillRect(0,0,128,128);
   return new THREE.CanvasTexture(c);
 }
+function meArrowTexture(){
+  /* 蓝点+方向锥（朝上为北，material.rotation 随 heading 平滑转） */
+  var c=document.createElement("canvas");c.width=c.height=128;
+  var g=c.getContext("2d");
+  var grad=g.createRadialGradient(64,64,0,64,64,62);
+  grad.addColorStop(0,"rgba(120,190,255,0.55)");grad.addColorStop(1,"rgba(40,130,255,0)");
+  g.fillStyle=grad;g.beginPath();g.arc(64,64,62,0,Math.PI*2);g.fill();
+  g.beginPath();g.moveTo(64,6);g.lineTo(88,58);g.lineTo(40,58);g.closePath();
+  g.fillStyle="rgba(22,119,255,0.85)";g.fill();
+  g.beginPath();g.arc(64,64,17,0,Math.PI*2);
+  g.fillStyle="#1677ff";g.fill();g.lineWidth=6;g.strokeStyle="#fff";g.stroke();
+  return new THREE.CanvasTexture(c);
+}
 var _threeQueue=[];
 function loadThree(cb){
   if(window.THREE&&window.EARTH_TEXTURE_DATA&&window.GLOBE_LABELS){cb(true);return}
@@ -1997,11 +2808,13 @@ function refreshGlobePoints(){
   // 当前位置蓝点
   if(currentPos){
     var me=new THREE.Sprite(new THREE.SpriteMaterial({
-      map:glowTexture("rgba(200,230,255,0.8)","rgba(40,130,255,0.32)"),
-      transparent:true,opacity:0.65,depthWrite:false,blending:THREE.AdditiveBlending}));
-    me.position.copy(latLngVec3(currentPos.lat,currentPos.lng,1.014));
+      map:meArrowTexture(),
+      transparent:true,opacity:0.95,depthWrite:false}));
+    var dp=(typeof dispPos!=="undefined"&&dispPos)?dispPos:currentPos;
+    me.position.copy(latLngVec3(dp.lat,dp.lng,1.014));
     me.scale.set(0.09,0.09,1);
     group.add(me);globe.meSprite=me;
+    if(typeof renderCityGlobe==="function")renderCityGlobe(); /* 1.54 星图层随地球重建 */
   }
   $("globeSub").textContent=records.length
     ?("已点亮 "+records.length+" 个地方 · 轨迹 "+track.length+" 点")
@@ -2899,7 +3712,7 @@ $("s3BuildBadge").onclick=function(){
 function refreshStreet3dMarkers(){
   if(!street3d.map)return;
   var sig=records.map(function(r){return r.id+r.lat+","+r.lng+","+(coverOf(r)||"").length}).join("|")
-    +"#"+(currentPos?currentPos.lat.toFixed(4)+","+currentPos.lng.toFixed(4):"");
+    +"#"+(currentPos?1:0); /* 1.54 蓝点位置由平滑定位逐帧设，不进签名免得每跳重建标记 */
   if(sig===street3d._markerSig&&street3d.markers.length===records.length)return;
   street3d._markerSig=sig;
   street3d.markers.forEach(function(m){m.remove()});street3d.markers=[];
@@ -2912,11 +3725,13 @@ function refreshStreet3dMarkers(){
       .setLngLat([r.lng,r.lat]).addTo(street3d.map));
   });
   if(currentPos){
+    var dp2=(typeof dispPos!=="undefined"&&dispPos)?dispPos:currentPos;
     if(!street3d.meMarker){
-      var me=document.createElement("div");me.className="blueDot";
-      street3d.meMarker=new maplibregl.Marker({element:me}).setLngLat([currentPos.lng,currentPos.lat]).addTo(street3d.map);
-    }else street3d.meMarker.setLngLat([currentPos.lng,currentPos.lat]);
+      var me=document.createElement("div");me.innerHTML=locArrowHtml();
+      street3d.meMarker=new maplibregl.Marker({element:me}).setLngLat([dp2.lng,dp2.lat]).addTo(street3d.map);
+    }else street3d.meMarker.setLngLat([dp2.lng,dp2.lat]);
   }
+  if(typeof renderCityStreet==="function")renderCityStreet(); /* 1.54 星图层 */
 }
 var _perfWatchOn=false;
 function s3PerfWatch(){
@@ -3275,7 +4090,7 @@ function globeLoop(gen){
   if(globe.meSprite){
     var ms=s*0.7*(1+0.18*Math.sin(now/320));
     globe.meSprite.scale.set(ms,ms,1);
-    if(currentPos&&globe._meKey!==currentPos.lat+","+currentPos.lng){globe._meKey=currentPos.lat+","+currentPos.lng;globe.meSprite.position.copy(latLngVec3(currentPos.lat,currentPos.lng,1.01))}
+    if(typeof dispPos!=="undefined"&&dispPos)globe.meSprite.position.copy(latLngVec3(dispPos.lat,dispPos.lng,1.01))
   }
   if(!globe.transitioning&&now-(globe._labelAt||0)>100){globe._labelAt=now;updateGlobeLabels()} /* 1.23: 标注约10fps，过渡期不算 */
   updateGlobePlaceTitle(z);
@@ -4178,6 +4993,7 @@ function beginGlobePlay(){
   orientGlobeTo(arrivals[0].lat,arrivals[0].lng);
   globe.zoomTarget=2.4;
   globePlayShowStation(0);
+  _playSpeeds=null;_playSpeedDrawnAt=0;drawPlaySpeedCurve(0,0);
   globePlay.raf=requestAnimationFrame(globePlayFrame);
 }
 function globePlayFrame(ts){
@@ -4206,13 +5022,64 @@ function globePlayFrame(ts){
   var a=arrivals[globePlay.leg],b=arrivals[globePlay.leg+1];
   var pos=arcPoint(a,b,ease);
   var ahead=arcPoint(a,b,Math.min(1,ease+0.02));
-  orientGlobeTo(pos.lat,pos.lng); /* 地球跟着纸飞机转，弧线在球面上 */
+  /* 1.54 跟随镜头：朝向四元数平滑插值+看向略前方，不再逐帧硬转 */
+  orientGlobeSmooth(ahead.lat,ahead.lng,globePlay.view===0?0.16:0.08);
   placeGlobePlane(pos,ahead);
+  drawPlaySpeedCurve(globePlay.leg,ease);
   if(t>=1){
     globePlay.leg++;
     globePlayShowStation(globePlay.leg);
     globePlay.phase="arrive";
     globePlay.waitUntil=Date.now()+1300/(globePlay.speed||1);
+  }
+}
+function orientGlobeSmooth(lat,lng,k){
+  if(!globe.group)return;
+  var p=latLngVec3(lat,lng,1).normalize();
+  var north=new THREE.Vector3(0,1,0);
+  var ey=north.clone().addScaledVector(p,-north.dot(p));
+  if(ey.lengthSq()<0.001)ey.set(0,0,1);else ey.normalize();
+  var ex=new THREE.Vector3().crossVectors(ey,p).normalize();
+  var m=new THREE.Matrix4().makeBasis(ex,ey,p).transpose();
+  var q=new THREE.Quaternion().setFromRotationMatrix(m);
+  globe.group.quaternion.slerp(q,Math.min(1,k||0.14));
+}
+/* 1.54 回放速度曲线：每段真实平均速度（距离÷两站时间差），当前段高亮+进度点 */
+var _playSpeeds=null,_playSpeedDrawnAt=0;
+function playLegSpeeds(){
+  var out=[];
+  for(var i=0;i<arrivals.length-1;i++){
+    var a=arrivals[i],b=arrivals[i+1];
+    var hours=Math.max(0.05,((b.first||0)-(a.last||a.first||0))/3600000);
+    out.push(Math.min(900,distM(a.lat,a.lng,b.lat,b.lng)/1000/hours));
+  }
+  return out;
+}
+function drawPlaySpeedCurve(leg,frac){
+  var now=Date.now();if(now-_playSpeedDrawnAt<120)return;_playSpeedDrawnAt=now;
+  var cv=$("playSpeedCurve");if(!cv)return;
+  if(!_playSpeeds||_playSpeeds.length!==arrivals.length-1)_playSpeeds=playLegSpeeds();
+  var g=cv.getContext("2d"),W=cv.width,H=cv.height;
+  g.clearRect(0,0,W,H);
+  var max=Math.max(30,Math.max.apply(null,_playSpeeds.concat([1])));
+  var n=_playSpeeds.length;if(!n)return;
+  function X(i){return 14+(W-28)*(n===1?0.5:i/(n-1))}
+  function Y(v){return H-10-(H-24)*Math.sqrt(v/max)}
+  g.beginPath();
+  _playSpeeds.forEach(function(v,i){if(i===0)g.moveTo(X(i),Y(v));else g.lineTo(X(i),Y(v))});
+  g.strokeStyle="rgba(126,240,212,.9)";g.lineWidth=3;g.lineJoin="round";g.stroke();
+  g.lineTo(X(n-1),H-8);g.lineTo(X(0),H-8);g.closePath();
+  g.fillStyle="rgba(23,214,200,.20)";g.fill();
+  _playSpeeds.forEach(function(v,i){
+    g.beginPath();g.arc(X(i),Y(v),i===leg?6:3.5,0,Math.PI*2);
+    g.fillStyle=i===leg?"#ffd166":"#a7fff2";g.fill();
+  });
+  if(leg>=0&&leg<n){
+    var px=X(leg)+((leg+1<n?X(leg+1)-X(leg):0)*(frac||0));
+    g.strokeStyle="rgba(255,209,102,.85)";g.lineWidth=2;
+    g.beginPath();g.moveTo(px,4);g.lineTo(px,H-8);g.stroke();
+    var cur=_playSpeeds[leg];
+    $("playSpeedNow").textContent=(cur>=100?Math.round(cur):cur.toFixed(1))+" km/h";
   }
 }
 function placeGlobePlane(pos,ahead){
