@@ -1,0 +1,10 @@
+*.keystore
+*.jks
+build/
+web-dist/
+node_modules/
+__pycache__/
+server/config.json
+server/data.db
+*.apk
+.DS_Store
