@@ -67,6 +67,14 @@ html,body{margin:0;padding:0;height:100%;font-family:-apple-system,"PingFang SC"
 #pickBar{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:1050;background:rgba(20,30,26,.92);color:#fff;border-radius:18px;padding:13px 14px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 #pickBar p{margin:0 0 10px;font-size:14px;line-height:1.5}
 #pickBar .rowBtns{margin-top:0}
+#trackEditBar{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:1060;background:rgba(20,30,26,.94);color:#fff;border-radius:18px;padding:12px 14px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.35);max-height:52vh;overflow-y:auto}
+#trackEditBar .teRow{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#trackEditBar button{border:0;border-radius:999px;padding:8px 13px;font-size:13px;font-weight:700;background:rgba(255,255,255,.16);color:#fff}
+#trackEditBar button.on{background:#ff7a45}
+#trackEditBar button:disabled{opacity:.4}
+#trackEditBar input{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:7px 9px;font-size:13px;color-scheme:dark}
+#teInfo{font-size:13.5px;line-height:1.55}
+#teSel{font-size:13px;line-height:1.55;color:#bfe8d8}
 #scrim{position:absolute;inset:0;z-index:1250;background:rgba(8,14,20,.45);display:none}
 #toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:2000;background:rgba(0,0,0,.82);color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;display:none;max-width:88vw;text-align:center}
 .pinWrap{text-align:center;width:52px;height:52px;cursor:pointer}
@@ -236,6 +244,28 @@ background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 50%,transparent 51%
   </div>
 </div>
 
+<div id="trackEditBar">
+  <div id="teInfo">✏️ 修改轨迹</div>
+  <div class="teRow">
+    <input type="date" id="teDate">
+    <button id="tePrevDay">◀ 前一天有轨迹</button>
+    <button id="teNextDay">后一天 ▶</button>
+  </div>
+  <div id="teSel">点地图上的轨迹点选中，选中后可拖动改位置。</div>
+  <div class="teRow" id="teSelRow" style="display:none">
+    <input type="datetime-local" id="teTime">
+    <button id="teRetime">改时间</button>
+    <button id="teDelPoint">删此点</button>
+  </div>
+  <div class="teRow">
+    <button id="teAdd">➕ 补点（点地图）</button>
+    <button id="teRange">✂️ 删一段</button>
+    <button id="teDelDay">🗑 删这一天整段</button>
+    <button id="teUndo">↩️ 撤销</button>
+    <button id="teDone" style="background:#0b7a5c">完成</button>
+  </div>
+</div>
+
 <!-- 编辑/添加 -->
 <div class="sheet" id="editorSheet">
   <div class="handle"></div>
@@ -333,6 +363,7 @@ background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 50%,transparent 51%
       <div class="moreGroupBody" data-group-body="tools" style="display:none;gap:8px;flex-wrap:wrap;padding:6px 0 4px">
         
         <button class="chip gray" id="trackFixBtn">🧭 轨迹纠偏</button>
+        <button class="chip" id="trackEditBtn">✏️ 修改轨迹</button>
         <button class="chip gray" id="offlineBtn">⬇ 离线地图包</button>
         <button class="chip gray" id="gpxBtn">⬇ 导出轨迹 GPX</button>
         <button class="chip gray" id="kmlBtn">⬇ 导出轨迹 KML</button>
@@ -4241,7 +4272,8 @@ function mergeNativeTrack(){
   if(!pts.length)return;
   var seen={};
   track.forEach(function(p){seen[p[2]+"_"+p[0]+"_"+p[1]]=1});
-  var fresh=pts.filter(function(p){return p&&p.length>=3&&!seen[p[2]+"_"+p[0]+"_"+p[1]]})
+  var _rmTs={};((trackFixMeta()||{}).removedTs||[]).forEach(function(t){_rmTs[t]=1});
+  var fresh=pts.filter(function(p){return p&&p.length>=3&&!_rmTs[p[2]]&&!seen[p[2]+"_"+p[0]+"_"+p[1]]})
                .sort(function(a,b){return a[2]-b[2]});
   var added=0,lastTs=track.length?track[track.length-1][2]:0;
   var hist=fresh.filter(function(p){return p[2]<=lastTs});
@@ -5155,7 +5187,9 @@ function importTrackPoints(pts){
   var seen={};
   track.forEach(function(p){seen[p[2]+"_"+p[0].toFixed(5)+"_"+p[1].toFixed(5)]=1});
   var added=0;
+  var _rmTs2={};((typeof trackFixMeta==="function"&&(trackFixMeta()||{}).removedTs)||[]).forEach(function(t){_rmTs2[t]=1});
   pts.forEach(function(p){
+    if(_rmTs2[p[2]])return; /* 手动删过的点导入也不复活 */
     var k=p[2]+"_"+p[0].toFixed(5)+"_"+p[1].toFixed(5);
     if(seen[k])return;seen[k]=1;track.push(p);added++;
   });
@@ -8081,6 +8115,237 @@ $("enhanceReplace").onclick=function(){
 $("enhanceClose").onclick=function(){
   if(_enhanceRecordId)openDetail(_enhanceRecordId);else closeSheets();
 };
+
+
+/* ---------- 1.53 轨迹自己修改 ----------
+   入口：列表→足迹工具→✏️ 修改轨迹。按天编辑平面图上的轨迹：
+   点选轨迹点后拖动改位置、删点、改时间；补点模式点地图加新点；
+   删一段（点起点再点终点）、删这一天整段；撤销栈（本次打开内）。
+   同步防复活：删除/改时间把旧 ts 写进 trackFix.removedTs 并刷新 at，
+   mergeData 以较新 trackFix 为准，旧点不会从服务器/其他设备同步回来；
+   撤销恢复时以更新的 at + 缩小的 removedTs 覆盖，已同步的删除也能撤回。
+   手动改过的点第 4 位标记 2。定版地球/街道/打卡不动。 */
+var teState=null;
+function teDayKey(ts){var d=new Date(ts);function p(n){return (n<10?"0":"")+n}
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())}
+function teDayPts(day){return track.filter(function(p){return teDayKey(p[2])===day})
+  .sort(function(a,b){return a[2]-b[2]})}
+function teDays(){var seen={},out=[];track.forEach(function(p){var k=teDayKey(p[2]);
+  if(!seen[k]){seen[k]=1;out.push(k)}});return out.sort()}
+function teMetaTouch(removedAdd){
+  var m=trackFixMeta()||{removedTs:[]};
+  var set={};(m.removedTs||[]).forEach(function(t){set[t]=1});
+  (removedAdd||[]).forEach(function(t){set[t]=1});
+  m.removedTs=Object.keys(set).map(Number).sort(function(a,b){return a-b}).slice(-5000);
+  m.at=Date.now();setTrackFixMeta(m);
+}
+function teSnapshot(){teState.undo.push({track:JSON.parse(JSON.stringify(track)),
+  meta:trackFixMeta()?JSON.parse(JSON.stringify(trackFixMeta())):null});
+  if(teState.undo.length>20)teState.undo.shift();}
+function teCommit(msg){
+  track.sort(function(a,b){return a[2]-b[2]});
+  saveTrack();updateFogStat();scheduleFogDraw();renderMarkers();
+  if(typeof scheduleSync==="function")scheduleSync(false); /* 编辑尽快同步，不等轨迹攒批 */
+  teRender(false);
+  if(msg)toast(msg);
+}
+function teUniqueTs(ts){var seen={};track.forEach(function(p){seen[p[2]]=1});
+  while(seen[ts])ts++;return ts}
+function teFind(ts){for(var i=0;i<track.length;i++)if(track[i][2]===ts)return track[i];return null}
+function teRender(fit){
+  if(!teState)return;
+  var day=teState.day,pts=teDayPts(day);
+  if(teState.layer){map.removeLayer(teState.layer);teState.layer=null}
+  if(teState.selMarker){map.removeLayer(teState.selMarker);teState.selMarker=null}
+  var g=L.layerGroup();
+  if(pts.length>1)L.polyline(pts.map(function(p){return[p[0],p[1]]}),
+    {color:"#ff7a45",weight:4,opacity:.9}).addTo(g);
+  var step=pts.length>1500?Math.ceil(pts.length/1500):1;
+  pts.forEach(function(p,i){
+    if(i%step&&p[2]!==teState.selTs)return;
+    var sel=p[2]===teState.selTs;
+    var c=L.circleMarker([p[0],p[1]],{radius:sel?9:6,color:"#fff",weight:2,
+      fillColor:sel?"#ff4d6d":"#0b9d76",fillOpacity:.95});
+    c.on("click",function(ev){if(ev.originalEvent)L.DomEvent.stopPropagation(ev.originalEvent);
+      teSelect(p[2])});
+    c.addTo(g);
+  });
+  g.addTo(map);teState.layer=g;
+  var selPt=teState.selTs!=null?teFind(teState.selTs):null;
+  if(selPt&&teDayKey(selPt[2])===day){
+    var mk=L.marker([selPt[0],selPt[1]],{draggable:true,
+      icon:L.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],
+        html:'<div style="width:26px;height:26px;border-radius:50%;background:#ff4d6d;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45);color:#fff;text-align:center;line-height:26px;font-size:13px">✥</div>'})});
+    mk.on("dragend",function(){
+      var ll=mk.getLatLng(),pt=teFind(teState.selTs);if(!pt)return;
+      teSnapshot();
+      pt[0]=Math.round(ll.lat*1e6)/1e6;pt[1]=Math.round(ll.lng*1e6)/1e6;pt[3]=2;
+      teMetaTouch([]);
+      teCommit("位置已改 ✓（撤销可恢复）");
+    });
+    mk.addTo(map);teState.selMarker=mk;
+  }
+  $("teDate").value=day;
+  $("teInfo").textContent="✏️ 修改轨迹 · "+day+" 共 "+pts.length+" 个点"
+    +(step>1?"（点太多隔点显示，放大日期范围外不影响编辑）":"");
+  $("teUndo").disabled=!teState.undo.length;
+  $("teAdd").classList.toggle("on",!!teState.addMode);
+  $("teRange").classList.toggle("on",!!teState.rangeMode);
+  if(selPt){
+    $("teSelRow").style.display="flex";
+    var d=new Date(selPt[2]);function pp(n){return (n<10?"0":"")+n}
+    $("teTime").value=d.getFullYear()+"-"+pp(d.getMonth()+1)+"-"+pp(d.getDate())
+      +"T"+pp(d.getHours())+":"+pp(d.getMinutes())+":"+pp(d.getSeconds());
+    $("teSel").textContent="已选中 "+fmtTime(selPt[2])+" 的点（"
+      +selPt[0].toFixed(5)+", "+selPt[1].toFixed(5)+"）：拖动红点改位置，或改时间/删此点。";
+  }else{
+    $("teSelRow").style.display="none";
+    $("teSel").textContent=teState.addMode?"补点模式：点地图任意处加一个轨迹点（时间接在选中点之后，没选中则接当天最后一点之后）。"
+      :teState.rangeMode?(teState.rangeStart!=null?"删一段：再点终点，中间整段一起删。":"删一段：先点起点。")
+      :"点地图上的轨迹点选中，选中后可拖动改位置。";
+  }
+  if(fit&&pts.length){
+    map.fitBounds(L.latLngBounds(pts.map(function(p){return[p[0],p[1]]})).pad(0.18));
+  }
+}
+function teSelect(ts){
+  if(!teState)return;
+  if(teState.rangeMode){
+    if(teState.rangeStart==null){teState.rangeStart=ts;teState.selTs=ts;teRender(false);return}
+    var a=Math.min(teState.rangeStart,ts),b=Math.max(teState.rangeStart,ts);
+    var victim=track.filter(function(p){return p[2]>=a&&p[2]<=b});
+    teState.rangeMode=false;teState.rangeStart=null;
+    if(!victim.length){teRender(false);return}
+    if(!confirm("删除这一段 "+victim.length+" 个轨迹点？（"+fmtTime(a)+" 到 "+fmtTime(b)+"，撤销可恢复）")){
+      teRender(false);return}
+    teSnapshot();
+    var rm=victim.map(function(p){return p[2]});
+    track=track.filter(function(p){return p[2]<a||p[2]>b});
+    teState.selTs=null;teMetaTouch(rm);
+    teCommit("已删这一段 "+victim.length+" 个点 ✓");
+    return;
+  }
+  teState.selTs=ts;teRender(false);
+}
+function teOpen(){
+  if(!track.length){toast("还没有轨迹，先出去走走或导入轨迹");return}
+  closeSheets();
+  if(globe.open)closeGlobe();
+  if(street3d.open){street3d.open=false;$("street3dView").classList.remove("open","prewarm")}
+  streetExplore=false;returnGlobeAfterFlow=false;
+  var days=teDays();
+  teState={day:days[days.length-1],selTs:null,undo:[],layer:null,selMarker:null,
+    addMode:false,rangeMode:false,rangeStart:null};
+  $("trackEditBar").style.display="block";
+  map.invalidateSize();
+  teRender(true);
+  toast("✏️ 点轨迹点选中后拖动改位置");
+}
+function teClose(){
+  if(teState){
+    if(teState.layer)map.removeLayer(teState.layer);
+    if(teState.selMarker)map.removeLayer(teState.selMarker);
+  }
+  teState=null;$("trackEditBar").style.display="none";
+  scheduleFogDraw();
+}
+$("trackEditBtn").onclick=teOpen;
+$("teDone").onclick=function(){teClose();openGlobe(false)};
+$("teDate").onchange=function(){if(!teState||!this.value)return;
+  teState.day=this.value;teState.selTs=null;teRender(true)};
+function teJumpDay(dir){
+  if(!teState)return;var days=teDays(),i=days.indexOf(teState.day);
+  var j=i+dir;
+  if(i<0){ /* 当前日期没轨迹：跳到最近的有轨迹日 */
+    j=dir>0?days.findIndex(function(d){return d>teState.day}):days.length-1;
+    if(dir<0){for(var k=days.length-1;k>=0;k--)if(days[k]<teState.day){j=k;break}}
+  }
+  if(j<0||j>=days.length){toast(dir>0?"后面没有轨迹了":"前面没有轨迹了");return}
+  teState.day=days[j];teState.selTs=null;teRender(true);
+}
+$("tePrevDay").onclick=function(){teJumpDay(-1)};
+$("teNextDay").onclick=function(){teJumpDay(1)};
+$("teAdd").onclick=function(){if(!teState)return;
+  teState.addMode=!teState.addMode;teState.rangeMode=false;teState.rangeStart=null;teRender(false)};
+$("teRange").onclick=function(){if(!teState)return;
+  teState.rangeMode=!teState.rangeMode;teState.rangeStart=null;teState.addMode=false;teRender(false)};
+$("teDelPoint").onclick=function(){
+  if(!teState||teState.selTs==null)return;
+  var pt=teFind(teState.selTs);if(!pt)return;
+  if(!confirm("删除 "+fmtTime(pt[2])+" 这个轨迹点？（撤销可恢复）"))return;
+  teSnapshot();
+  track=track.filter(function(p){return p[2]!==pt[2]});
+  teState.selTs=null;teMetaTouch([pt[2]]);
+  teCommit("已删此点 ✓");
+};
+$("teRetime").onclick=function(){
+  if(!teState||teState.selTs==null)return;
+  var pt=teFind(teState.selTs);if(!pt)return;
+  var v=$("teTime").value;if(!v){toast("先填新时间");return}
+  var nts=new Date(v).getTime();
+  if(!isFinite(nts)){toast("时间格式不对");return}
+  if(nts===pt[2]){toast("时间没变");return}
+  teSnapshot();
+  var old=pt[2];
+  pt[2]=teUniqueTs(nts);pt[3]=2;
+  teState.selTs=pt[2];teState.day=teDayKey(pt[2]);
+  teMetaTouch([old]);
+  teCommit("时间已改到 "+fmtTime(pt[2])+" ✓");
+};
+$("teDelDay").onclick=function(){
+  if(!teState)return;
+  var pts=teDayPts(teState.day);
+  if(!pts.length){toast("这一天没有轨迹点");return}
+  if(!confirm("删除 "+teState.day+" 整段 "+pts.length+" 个轨迹点？（撤销可恢复，同步后其他设备也不会复活）"))return;
+  teSnapshot();
+  var rm=pts.map(function(p){return p[2]});
+  var day=teState.day;
+  track=track.filter(function(p){return teDayKey(p[2])!==day});
+  teState.selTs=null;teMetaTouch(rm);
+  var days=teDays();if(days.length)teState.day=days[days.length-1];
+  teCommit("已删 "+day+" 整段 "+pts.length+" 个点 ✓");
+  if(teState)teRender(true);
+};
+$("teUndo").onclick=function(){
+  if(!teState||!teState.undo.length)return;
+  var snap=teState.undo.pop();
+  /* 撤销补点/改时间：当前有、快照没有的 ts 也写进删除名单，已同步的新点才不会复活 */
+  var snapTs={};snap.track.forEach(function(p){snapTs[p[2]]=1});
+  var extraRm=track.filter(function(p){return !snapTs[p[2]]}).map(function(p){return p[2]});
+  track=snap.track;
+  var m=snap.meta||{removedTs:[]};
+  var rmSet={};(m.removedTs||[]).concat(extraRm).forEach(function(t){rmSet[t]=1});
+  m.removedTs=Object.keys(rmSet).map(Number);
+  m.at=Date.now(); /* 更新的 at 覆盖已同步的删除 */
+  setTrackFixMeta(m);
+  teState.selTs=null;
+  var days=teDays();
+  if(days.length&&days.indexOf(teState.day)<0)teState.day=days[days.length-1];
+  teCommit("已撤销上一步 ✓");
+};
+map.on("click",function(e){
+  if(!teState||!teState.addMode)return;
+  var pts=teDayPts(teState.day),ts;
+  var sel=teState.selTs!=null?teFind(teState.selTs):null;
+  if(sel){
+    var next=null;
+    for(var i=0;i<track.length;i++)if(track[i][2]>sel[2]){next=track[i];break}
+    ts=next?Math.floor((sel[2]+next[2])/2):sel[2]+60000;
+    if(ts<=sel[2])ts=sel[2]+1000;
+  }else if(pts.length){ts=pts[pts.length-1][2]+300000}
+  else{ts=new Date(teState.day+"T12:00:00").getTime()}
+  ts=teUniqueTs(ts);
+  teSnapshot();
+  track.push([Math.round(e.latlng.lat*1e6)/1e6,Math.round(e.latlng.lng*1e6)/1e6,ts,2]);
+  teState.selTs=ts;teState.day=teDayKey(ts);teMetaTouch([]);
+  teCommit("已补点 "+fmtTime(ts)+" ✓ 可拖动微调");
+});
+var _origBackTe=window.__footprintBack;
+window.__footprintBack=function(){
+  if(teState){teClose();openGlobe(false);return true}
+  return _origBackTe?_origBackTe():false;
+};
+
 
 refreshFriendNotifyBtn();
 updateStorageState();
