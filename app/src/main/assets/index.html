@@ -895,7 +895,23 @@ var streetExplore=false; // 由地球放大进入街道探索时，平面图缩�
 
 function $(id){return document.getElementById(id)}
 function toast(msg){var t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(function(){t.style.display="none"},2600)}
-function load(){try{var a=JSON.parse(localStorage.getItem(LS_KEY)||"[]");a.forEach(migrate);return a}catch(e){return[]}}
+function journalRecords(){try{var j=JSON.parse(localStorage.getItem("footprint_journal_v1")||"[]");return Array.isArray(j)?j:[]}catch(e){return[]}}
+function load(){
+  /* 1.55：启动合并 localStorage 镜像 + 打卡日志（journal）。
+     旧版 IDB 迁移后把 LS 清空，启动时 records 为空、全靠 IDB 异步加载；
+     IDB 慢/超时那一轮打卡就"不见了"，同步还可能把空数据推上服务器。
+     日志里是最近改动的记录，同步写、启动先合并，IDB 再慢慢对齐。 */
+  var del={};try{(JSON.parse(localStorage.getItem("footprint_deleted_v1")||"[]")||[]).forEach(function(id){del[id]=1})}catch(e){}
+  var by={};
+  try{(JSON.parse(localStorage.getItem(LS_KEY)||"[]")||[]).forEach(function(r){if(r&&r.id&&!del[r.id])by[r.id]=r})}catch(e){}
+  journalRecords().forEach(function(r){
+    if(!r||!r.id||del[r.id])return;
+    var old=by[r.id];
+    if(!old||(r.updatedAt||r.ts||0)>=(old.updatedAt||old.ts||0))by[r.id]=r;
+  });
+  var out=Object.keys(by).map(function(id){return by[id]}).sort(function(a,b){return(b.ts||0)-(a.ts||0)});
+  out.forEach(migrate);return out;
+}
 function migrate(r){
   if(!r.photos)r.photos=r.photo?[r.photo]:[];
   if(r.cover==null||r.cover>=r.photos.length)r.cover=0;
@@ -5296,7 +5312,15 @@ function mergeData(local,remote){
   return out;
 }
 function applyData(d){
-  records=(d.records||[]).map(migrate);track=d.track||[];
+  /* 1.55 防覆盖：incoming 缺了本地已有记录、且不在删除名单里，一律保留。
+     同步/IDB/导入任何一路数据不全，都不能把刚打的卡冲掉。 */
+  var _del={},_in={};
+  (d.deletedIds||[]).forEach(function(id){_del[id]=1});
+  (d.records||[]).forEach(function(r){if(r&&r.id)_in[r.id]=1});
+  var _keep=records.filter(function(r){return r&&r.id&&!_in[r.id]&&!_del[r.id]});
+  records=(d.records||[]).concat(_keep).map(migrate)
+    .sort(function(a,b){return(b.ts||0)-(a.ts||0)});
+  track=d.track||[];
   if(d.trash!==undefined&&typeof trashRecords!=="undefined"){trashRecords=d.trash||[];trashGoneIds=d.trashGone||[];trashPersistLocal()}
   if(d.trackFix!==undefined)setTrackFixMeta(d.trackFix);
   try{localStorage.setItem(DEL_KEY,JSON.stringify(d.deletedIds||[]))}catch(e){}
@@ -5319,6 +5343,13 @@ function dataSig(d){
 function syncNow(manual){
   var a=acct();
   if(!a||!a.token)return Promise.resolve(false);
+  /* 1.55：IDB 还没加载完时本地数据不全，此时同步会把不全的数据推上服务器覆盖。
+     等 IDB 就绪（或确认无 IDB）再同步。 */
+  if(typeof idbSettled!=="undefined"&&!idbSettled){
+    clearTimeout(syncRetryTimer);
+    syncRetryTimer=setTimeout(function(){syncNow(false)},3000);
+    return Promise.resolve(false);
+  }
   if(syncing){syncPending=true;return Promise.resolve(false)}
   syncing=true;refreshAccountUI("同步中…");
   function attempt(retries){
@@ -5570,10 +5601,33 @@ $("shareToggle").onchange=function(){
 
 /* 1) 照片存大空间 IndexedDB：老数据自动迁移，失败回退 localStorage 不丢数据 */
 var idbReady=false,idbDb=null,_idbTimer=null,_idbFailToasted=false;
+var idbSettled=false,_idbRetries=0;
+/* 1.55 打卡日志（write-ahead journal）：每次保存同步把最近改动的记录写进
+   localStorage（小、同步、杀进程也在），启动时先合并。
+   IDB 是异步的：旧版保存只排了 300ms 防抖定时器，打完卡马上退软件/
+   被系统回收，定时器没跑到，打卡就没了。 */
+function writeJournal(){
+  try{
+    var sorted=records.slice().sort(function(a,b){return(b.updatedAt||b.ts||0)-(a.updatedAt||a.ts||0)});
+    var out=[],size=0;
+    for(var i=0;i<sorted.length&&out.length<5;i++){
+      var str=JSON.stringify(sorted[i]);
+      if(size+str.length>1500000&&out.length)break;
+      size+=str.length;out.push(sorted[i]);
+    }
+    localStorage.setItem("footprint_journal_v1",JSON.stringify(out));
+  }catch(e){
+    try{
+      var r=records.slice().sort(function(a,b){return(b.updatedAt||b.ts||0)-(a.updatedAt||a.ts||0)})[0];
+      if(r){var c={};for(var k in r)c[k]=r[k];c.photos=(r.photos||[]).slice(0,1);c.photo=c.photos[0]||"";
+        localStorage.setItem("footprint_journal_v1",JSON.stringify([c]));}
+    }catch(e2){}
+  }
+}
 function idbOpen(cb){
   if(!window.indexedDB)return cb(null);
   var done=false;
-  var to=setTimeout(function(){if(!done){done=true;cb(null)}},3000);
+  var to=setTimeout(function(){if(!done){done=true;cb(null)}},10000); /* 1.55：3秒太短，大库/主线程忙时会误判 IDB 不可用 */
   function fin(db){if(done)return;done=true;clearTimeout(to);cb(db)}
   try{
     var rq=indexedDB.open("footprint-db",1);
@@ -5598,9 +5652,11 @@ function idbPut(db,key,val,cb){
     tx.onerror=tx.onabort=function(){if(cb)cb(false)};
   }catch(e){if(cb)cb(false)}
 }
-function persistIdb(){
+function persistIdb(immediate){
+  /* 1.55：记录保存立即写 IDB（不再防抖等 300ms）；轨迹点频繁，仍防抖攒批。
+     快照在执行时取当前 records，防抖期间的新打卡不会被旧快照覆盖。 */
   clearTimeout(_idbTimer);
-  _idbTimer=setTimeout(function(){
+  var run=function(){
     if(!idbReady||!idbDb)return;
     var snapshot={records:records,track:track,deletedIds:deletedIds(),trackFix:trackFixMeta(),trash:trashRecords,trashGone:trashGoneIds,updatedAt:Date.now()};
     idbPut(idbDb,"data",snapshot,function(ok){
@@ -5613,11 +5669,21 @@ function persistIdb(){
       if(!_idbFailToasted){_idbFailToasted=true;
         toast(saved?"大空间存储出问题，已回退本机小空间保存":"存不下了：删几条旧记录或导出备份再试")}
     });
-  },300);
+  };
+  if(immediate)run();else _idbTimer=setTimeout(run,300);
 }
+/* 退到后台/关页面前强制落盘：日志同步写 + IDB 立即写 + LS 镜像尽力写 */
+window.__footprintFlush=function(){
+  writeJournal();
+  if(idbReady)persistIdb(true);
+  try{localStorage.setItem(LS_KEY,JSON.stringify(records))}catch(e){}
+};
+document.addEventListener("visibilitychange",function(){if(document.hidden)window.__footprintFlush()});
+window.addEventListener("pagehide",function(){window.__footprintFlush()});
 var _wrappedSaveAll=saveAll,_wrappedSaveTrack=saveTrack;
 saveAll=function(){
-  if(idbReady){persistIdb();scheduleSync(false);return true}
+  writeJournal(); /* 先同步落日志，再异步写 IDB，杀进程也不丢刚打的卡 */
+  if(idbReady){persistIdb(true);scheduleSync(false);return true}
   return _wrappedSaveAll();
 };
 saveTrack=function(){
@@ -5633,26 +5699,40 @@ function updateStorageState(){
 }
 function initIdb(){
   idbOpen(function(db){
-    if(!db){updateStorageState();return} /* 不支持/被拦截：继续 localStorage，老数据原样 */
+    if(!db){
+      /* 1.55：数据已在 IDB 里（footprint_idb_v1=1）却打不开时不能当没数据：
+         重试两次，期间同步被 idbSettled 闸门挡住，不会把空数据推上服务器；
+         日志里的最近打卡启动时已合并显示。 */
+      var inIdb=false;try{inIdb=localStorage.getItem("footprint_idb_v1")==="1"}catch(e){}
+      if(inIdb&&_idbRetries<2){_idbRetries++;setTimeout(initIdb,2000);return}
+      idbSettled=true;updateStorageState();
+      if(inIdb)toast("大空间记录加载失败，先显示日志里的最近打卡，重启软件再试");
+      return;
+    }
     idbGet(db,"data",function(saved){
       var merged=saved?mergeData(localData(),saved):localData();
       var payload={records:merged.records,track:merged.track,
                    deletedIds:merged.deletedIds,trackFix:merged.trackFix||null,
                    trash:merged.trash||[],trashGone:merged.trashGone||[],updatedAt:Date.now()};
       idbPut(db,"data",payload,function(ok){
-        if(!ok){updateStorageState();return} /* 迁移写失败：不切换、不清老数据 */
+        if(!ok){idbSettled=true;updateStorageState();return} /* 迁移写失败：不切换、不清老数据 */
         idbGet(db,"data",function(check){
           if(!check||(check.records||[]).length!==merged.records.length
              ||(check.track||[]).length!==merged.track.length){
-            updateStorageState();return; /* 回读核对不过：不切换、不清老数据 */
+            idbSettled=true;updateStorageState();return; /* 回读核对不过：不切换、不清老数据 */
           }
           idbDb=db;idbReady=true;
           /* 应用前再与当前内存合并一次，防迁移期间的新编辑被覆盖 */
           var finalData=mergeData(localData(),merged);
           suppressSync=true;applyData(finalData);suppressSync=false;
-          persistIdb();
-          /* 已核对存入大空间，清空小空间里的照片数据腾地方（账号/偏好等小键保留） */
-          try{localStorage.setItem(LS_KEY,"[]");localStorage.setItem(TRACK_KEY,"[]");
+          idbSettled=true;
+          persistIdb(true);
+          writeJournal();
+          /* 1.55：不再清空 LS——留一份镜像当第二备份（装不下就靠日志+IDB）。
+             旧版清空后启动 records 为空，IDB 一慢打卡就像没了。
+             镜像过期也安全：合并按 updatedAt 取新、删除名单过滤。 */
+          try{localStorage.setItem(LS_KEY,JSON.stringify(records))}catch(e){}
+          try{localStorage.setItem(TRACK_KEY,"[]");
               localStorage.setItem("footprint_idb_v1","1")}catch(e){}
           updateStorageState();
           if(navigator.storage&&navigator.storage.persist)

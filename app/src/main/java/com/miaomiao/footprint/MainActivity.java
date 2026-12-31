@@ -612,6 +612,16 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        // 1.55：退后台/关软件前强制落盘（打卡日志+IndexedDB），防刚打卡就退出丢失
+        if (webView != null) {
+            try { webView.evaluateJavascript("window.__footprintFlush&&window.__footprintFlush()", null); }
+            catch (Exception ignored) {}
+        }
+        super.onPause();
+    }
+
+    @Override
     public void onBackPressed() {
         // 先问网页当前界面：地球是主界面（返回=退出），平面图返回回地球，
         // 面板/选点/大图先关一层。网页说没处理（false）才真正退出。
