@@ -5,6 +5,13 @@ import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.util.Base64;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -29,8 +36,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.widget.Toast;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -52,6 +61,8 @@ public class MainActivity extends Activity {
     private String pendingExportText;
     private byte[] pendingExportBytes;
     private static final int REQ_PERM = 1002;
+    private static final int REQ_PHOTO = 1005;
+    private boolean pageReady = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -93,8 +104,14 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new TrackBridge(), "AndroidTrack");
         webView.addJavascriptInterface(new FileBridge(), "AndroidFile");
         webView.addJavascriptInterface(new NotifyBridge(), "AndroidNotify");
+        webView.addJavascriptInterface(new PhotoBridge(), "AndroidPhoto");
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                flushPhotoQueue();
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin,
@@ -111,36 +128,11 @@ public class MainActivity extends Activity {
                 }
                 fileCallback = callback;
                 cameraUri = null;
-
-                Intent gallery = new Intent(Intent.ACTION_GET_CONTENT);
-                gallery.addCategory(Intent.CATEGORY_OPENABLE);
-                gallery.setType("image/*");
-                gallery.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-
-                Intent chooser = Intent.createChooser(gallery, "选照片");
-
-                // 拍照选项：照片存入系统相册，拿到 Uri 回传给网页
                 try {
-                    ContentValues values = new ContentValues();
-                    values.put(MediaStore.Images.Media.TITLE, "footprint_" + System.currentTimeMillis());
-                    values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                    cameraUri = getContentResolver().insert(
-                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-                    if (cameraUri != null) {
-                        Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                        camera.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
-                        camera.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                                | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
-                    }
-                } catch (Exception ignored) {
-                    cameraUri = null;
-                }
-
-                try {
-                    startActivityForResult(chooser, REQ_FILE);
+                    startActivityForResult(makePhotoChooser(), REQ_FILE);
                 } catch (Exception e) {
                     fileCallback = null;
+                    deleteEmptyCameraEntry();
                     return false;
                 }
                 return true;
@@ -150,6 +142,254 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/index.html");
         checkForUpdate(false);
         if (TrackService.isEnabled(this) && hasFineLocation()) startTrackService();
+    }
+
+
+    /* ---------- 1.57 原生选图/压缩 ----------
+       旧链路：WebView 文件选择器把原图 File 交给网页，网页 createImageBitmap
+       全尺寸解码（5000万像素约200MB位图）再 canvas 压缩，地球纹理常驻时
+       极易爆内存/被系统回收；选图期间 Activity 被回收，回来结果直接丢，
+       打卡草稿也没落盘，用户看到的就是“图片上传不了、打卡整体有问题”。
+       新链路：原生选图 -> 采样解码（ImageDecoder，含 HEIC）-> 缩到1200长边
+       JPEG 压缩 -> dataURL 回网页；结果先写队列文件，网页确认收到才删，
+       选图期间进程被杀/页面没加载完，回来也能补送。 */
+    public class PhotoBridge {
+        @JavascriptInterface public void pick() {
+            ui.post(new Runnable() { @Override public void run() {
+                cameraUri = null;
+                try { startActivityForResult(makePhotoChooser(), REQ_PHOTO); }
+                catch (Exception e) {
+                    deleteEmptyCameraEntry();
+                    toast("打不开相册，请检查相册权限后重试");
+                    deliverPhotoError("打不开相册");
+                }
+            }});
+        }
+        @JavascriptInterface public void ack(final String id) {
+            try {
+                File f = new File(photoQueueDir(), id + ".json");
+                if (f.exists()) f.delete();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private Intent makePhotoChooser() {
+        Intent gallery = new Intent(Intent.ACTION_GET_CONTENT);
+        gallery.addCategory(Intent.CATEGORY_OPENABLE);
+        gallery.setType("image/*");
+        gallery.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        Intent chooser = Intent.createChooser(gallery, "选照片");
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.TITLE, "footprint_" + System.currentTimeMillis());
+            values.put(MediaStore.Images.Media.DISPLAY_NAME,
+                    "footprint_" + System.currentTimeMillis() + ".jpg");
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            if (Build.VERSION.SDK_INT >= 29)
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+            cameraUri = getContentResolver().insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (cameraUri != null) {
+                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                camera.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                camera.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                /* chooser 转发 initial intent 时 grant flag 不一定传到相机 App，
+                   逐个相机包显式授权，否则拍照存不进去、回来是空图 */
+                try {
+                    List<ResolveInfo> cams = getPackageManager()
+                            .queryIntentActivities(camera, PackageManager.MATCH_DEFAULT_ONLY);
+                    for (ResolveInfo ri : cams) {
+                        if (ri.activityInfo != null)
+                            grantUriPermission(ri.activityInfo.packageName, cameraUri,
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                    | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    }
+                } catch (Exception ignored) {}
+                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+            }
+        } catch (Exception ignored) {
+            cameraUri = null;
+        }
+        return chooser;
+    }
+
+    private void deleteEmptyCameraEntry() {
+        if (cameraUri == null) return;
+        try { getContentResolver().delete(cameraUri, null, null); }
+        catch (Exception ignored) {}
+        cameraUri = null;
+    }
+
+    private void finishCameraEntry() {
+        if (cameraUri == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.IS_PENDING, 0);
+                getContentResolver().update(cameraUri, v, null, null);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private File photoQueueDir() {
+        File d = new File(getCacheDir(), "photoqueue");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private void flushPhotoQueue() {
+        try {
+            File[] fs = photoQueueDir().listFiles();
+            if (fs == null) return;
+            java.util.Arrays.sort(fs);
+            for (File f : fs) {
+                if (!f.getName().endsWith(".json")) continue;
+                try {
+                    BufferedReader br = new BufferedReader(new InputStreamReader(
+                            new FileInputStream(f), "UTF-8"));
+                    StringBuilder sb = new StringBuilder(); String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                    br.close();
+                    deliverPhotoPayload(sb.toString());
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void deliverPhotoPayload(final String payload) {
+        ui.post(new Runnable() { @Override public void run() {
+            if (!pageReady || webView == null) return; // 页面好了 onPageFinished 会补送
+            webView.evaluateJavascript(
+                    "window.__photoPicked&&window.__photoPicked("
+                    + JSONObject.quote(payload) + ")", null);
+        }});
+    }
+
+    private void deliverPhotoError(final String msg) {
+        ui.post(new Runnable() { @Override public void run() {
+            if (!pageReady || webView == null) return;
+            webView.evaluateJavascript(
+                    "window.__photoPickError&&window.__photoPickError("
+                    + JSONObject.quote(msg) + ")", null);
+        }});
+    }
+
+    private void processPhotoUris(final List<Uri> uris) {
+        if (uris == null || uris.isEmpty()) return;
+        toast("正在处理照片…");
+        new Thread(new Runnable() { @Override public void run() {
+            JSONArray arr = new JSONArray();
+            int failed = 0;
+            for (Uri uri : uris) {
+                try {
+                    String dataUrl = decodeAndCompress(uri);
+                    if (dataUrl != null) arr.put(dataUrl); else failed++;
+                } catch (Exception e) { failed++; }
+                catch (OutOfMemoryError e) { failed++; }
+            }
+            if (arr.length() == 0) {
+                deliverPhotoError("照片读不出来，换一张试试");
+                toast("照片读不出来，换一张试试");
+                return;
+            }
+            try {
+                String id = "p" + System.currentTimeMillis();
+                JSONObject payload = new JSONObject();
+                payload.put("id", id);
+                payload.put("photos", arr);
+                payload.put("failed", failed);
+                String text = payload.toString();
+                File f = new File(photoQueueDir(), id + ".json");
+                OutputStream os = new FileOutputStream(f);
+                os.write(text.getBytes("UTF-8")); os.close();
+                deliverPhotoPayload(text);
+            } catch (Exception e) {
+                deliverPhotoError("照片处理失败，再试一次");
+            }
+        }}).start();
+    }
+
+    private String decodeAndCompress(Uri uri) throws Exception {
+        Bitmap bmp = null;
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                ImageDecoder.Source src = ImageDecoder.createSource(getContentResolver(), uri);
+                bmp = ImageDecoder.decodeBitmap(src,
+                        new ImageDecoder.OnHeaderDecodedListener() {
+                    @Override public void onHeaderDecoded(ImageDecoder decoder,
+                            ImageDecoder.ImageInfo info, ImageDecoder.Source source) {
+                        decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                        int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                        int max = Math.max(w, h);
+                        if (max > 1600) {
+                            float sc = 1600f / max;
+                            decoder.setTargetSize(Math.max(1, Math.round(w * sc)),
+                                    Math.max(1, Math.round(h * sc)));
+                        }
+                    }
+                });
+            } catch (Exception e) { bmp = null; }
+        }
+        if (bmp == null) {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            InputStream in1 = getContentResolver().openInputStream(uri);
+            BitmapFactory.decodeStream(in1, null, bounds);
+            if (in1 != null) in1.close();
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600)
+                sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            InputStream in2 = getContentResolver().openInputStream(uri);
+            bmp = BitmapFactory.decodeStream(in2, null, opts);
+            if (in2 != null) in2.close();
+            if (bmp == null) return null;
+            bmp = applyExifRotation(uri, bmp);
+        }
+        /* 缩到 1200 长边，JPEG 逐级压到约 230KB 内（dataURL 约 300KB，与旧版一致） */
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        int max = Math.max(w, h);
+        if (max > 1200) {
+            float sc = 1200f / max;
+            Bitmap scaled = Bitmap.createScaledBitmap(bmp,
+                    Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc)), true);
+            if (scaled != bmp) { bmp.recycle(); bmp = scaled; }
+        }
+        int[] qualities = {80, 66, 58, 48};
+        byte[] jpeg = null;
+        for (int q : qualities) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, q, bos);
+            jpeg = bos.toByteArray();
+            if (jpeg.length <= 230 * 1024) break;
+        }
+        bmp.recycle();
+        if (jpeg == null || jpeg.length == 0) return null;
+        return "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP);
+    }
+
+    private Bitmap applyExifRotation(Uri uri, Bitmap bmp) {
+        try {
+            InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null) return bmp;
+            ExifInterface exif = new ExifInterface(in);
+            int ori = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL);
+            in.close();
+            int deg = 0;
+            if (ori == ExifInterface.ORIENTATION_ROTATE_90) deg = 90;
+            else if (ori == ExifInterface.ORIENTATION_ROTATE_180) deg = 180;
+            else if (ori == ExifInterface.ORIENTATION_ROTATE_270) deg = 270;
+            if (deg == 0) return bmp;
+            Matrix m = new Matrix(); m.postRotate(deg);
+            Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+            if (rotated != bmp) bmp.recycle();
+            return rotated;
+        } catch (Exception e) { return bmp; }
     }
 
     /* ---------- 备份文件导出/导入（不依赖服务器） ---------- */
@@ -234,8 +474,27 @@ public class MainActivity extends Activity {
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PHOTO) {
+            List<Uri> uris = new ArrayList<Uri>();
+            boolean fromCamera = false;
+            if (resultCode == RESULT_OK) {
+                if (data != null && data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                    int n = data.getClipData().getItemCount();
+                    for (int i = 0; i < n; i++) uris.add(data.getClipData().getItemAt(i).getUri());
+                } else if (data != null && data.getData() != null) {
+                    uris.add(data.getData());
+                } else if (cameraUri != null) {
+                    uris.add(cameraUri); fromCamera = true;
+                }
+            }
+            if (fromCamera) { finishCameraEntry(); cameraUri = null; }
+            else deleteEmptyCameraEntry();
+            if (!uris.isEmpty()) processPhotoUris(uris);
+            return;
+        }
         if (requestCode == REQ_FILE && fileCallback != null) {
             Uri[] results = null;
+            boolean fromCamera = false;
             if (resultCode == RESULT_OK) {
                 if (data != null && data.getClipData() != null && data.getClipData().getItemCount() > 0) {
                     int n = data.getClipData().getItemCount();
@@ -244,12 +503,13 @@ public class MainActivity extends Activity {
                 } else if (data != null && data.getData() != null) {
                     results = new Uri[]{data.getData()};
                 } else if (cameraUri != null) {
-                    results = new Uri[]{cameraUri};
+                    results = new Uri[]{cameraUri}; fromCamera = true;
                 }
             }
+            if (fromCamera) { finishCameraEntry(); cameraUri = null; }
+            else deleteEmptyCameraEntry();
             fileCallback.onReceiveValue(results);
             fileCallback = null;
-            cameraUri = null;
         }
     }
 

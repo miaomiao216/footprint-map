@@ -2103,19 +2103,28 @@ function renderPhotoPick(){
     g.appendChild(cell);
   });
   var add=document.createElement("div");add.className="cell addCell";
-  add.innerHTML="<div style='font-size:26px'>📷</div><div>添加照片<br>(可多选)</div>";
-  add.onclick=function(){$("photoInput").click()};
+  add.innerHTML="<div style='font-size:26px'>📷</div><div>添加照片<br>(拍照/相册·可多选)</div>";
+  add.onclick=function(){
+    if(typeof saveEditorDraft==="function")saveEditorDraft();
+    if(window.AndroidPhoto&&AndroidPhoto.pick){toast("正在打开相册…");AndroidPhoto.pick()}
+    else $("photoInput").click();
+  };
   g.appendChild(add);
 }
 $("photoInput").onchange=function(){
   var files=Array.prototype.slice.call(this.files||[]);this.value="";
   if(!files.length)return;
   if(!pending)pending={id:null,lat:null,lng:null,photos:[],cover:0};
-  var idx=0;
+  var idx=0,ok=0,fail=0;
+  toast("正在处理照片…");
   (function next(){
-    if(idx>=files.length){renderPhotoPick();toast("已添加 "+files.length+" 张照片");return}
+    if(idx>=files.length){renderPhotoPick();
+      toast(ok?("已添加 "+ok+" 张照片"+(fail?"，"+fail+" 张读不出来已跳过":""))
+              :"照片读不出来，换一张试试（HEIC 请先转 JPG）");
+      if(typeof saveEditorDraft==="function")saveEditorDraft();
+      return}
     compressImage(files[idx++],function(dataUrl){
-      if(dataUrl)pending.photos.push(dataUrl);
+      if(dataUrl){pending.photos.push(dataUrl);ok++}else fail++;
       renderPhotoPick();next();
     });
   })();
@@ -2125,26 +2134,42 @@ function compressImage(file,cb){
      体积自适应：目标 dataURL ≤约300KB，超了逐级降质量/尺寸，省本机空间与同步流量，
      正常照片仍是 1200 长边 q0.8，观感不变。不支持时回退旧 Image 路径。 */
   function encode(src,w0,h0,done){
-    var steps=[[1200,0.8],[1200,0.66],[1000,0.62],[900,0.58]],out=null;
-    for(var i=0;i<steps.length;i++){
-      var max=steps[i][0],w=w0,h=h0;
-      if(Math.max(w,h)>max){var sc=max/Math.max(w,h);w=Math.round(w*sc);h=Math.round(h*sc)}
-      var c=document.createElement("canvas");c.width=w;c.height=h;
-      c.getContext("2d").drawImage(src,0,0,w,h);
-      out=c.toDataURL("image/jpeg",steps[i][1]);
-      if(out.length<=300*1024)break;
-    }
-    done(out);
+    try{
+      if(!w0||!h0){done(null);return}
+      var steps=[[1200,0.8],[1200,0.66],[1000,0.62],[900,0.58]],out=null;
+      for(var i=0;i<steps.length;i++){
+        var max=steps[i][0],w=w0,h=h0;
+        if(Math.max(w,h)>max){var sc=max/Math.max(w,h);w=Math.round(w*sc);h=Math.round(h*sc)}
+        var c=document.createElement("canvas");c.width=w;c.height=h;
+        c.getContext("2d").drawImage(src,0,0,w,h);
+        out=c.toDataURL("image/jpeg",steps[i][1]);
+        c.width=c.height=0;
+        if(out&&out.length<=300*1024)break;
+      }
+      done(out&&out.indexOf("data:image/jpeg")===0&&out.length>1000?out:null);
+    }catch(e){done(null)}
   }
   if(window.createImageBitmap){
-    createImageBitmap(file,{imageOrientation:"from-image"}).then(function(bmp){
+    /* 1.57：解码时就缩到 1600 宽，不再全尺寸解码原图爆内存
+       （5000万像素全尺寸位图约200MB，地球纹理常驻时必崩/被回收） */
+    var settled=false;
+    var timer=setTimeout(function(){if(!settled){settled=true;legacy()}},20000);
+    createImageBitmap(file,{imageOrientation:"from-image",resizeWidth:1600,resizeQuality:"high"})
+    .then(function(bmp){
+      if(settled){if(bmp.close)bmp.close();return}
+      settled=true;clearTimeout(timer);
       encode(bmp,bmp.width,bmp.height,function(d){if(bmp.close)bmp.close();cb(d)});
-    }).catch(function(){legacy()});
+    }).catch(function(){
+      if(settled)return;settled=true;clearTimeout(timer);
+      createImageBitmap(file,{imageOrientation:"from-image"}).then(function(bmp){
+        encode(bmp,bmp.width,bmp.height,function(d){if(bmp.close)bmp.close();cb(d)});
+      }).catch(function(){legacy()});
+    });
   }else legacy();
   function legacy(){
     var url=URL.createObjectURL(file),img=new Image();
     img.onload=function(){URL.revokeObjectURL(url);encode(img,img.width,img.height,cb)};
-    img.onerror=function(){URL.revokeObjectURL(url);toast("有张图片读不出来，已跳过");cb(null)};
+    img.onerror=function(){URL.revokeObjectURL(url);cb(null)};
     img.src=url;
   }
 }
@@ -2166,21 +2191,34 @@ openEditorSheet=function(){
   _origOpenEditorSheet();
   if(pending&&pending._title!=null){$("titleInput").value=pending._title;$("noteInput").value=pending._note||"";pending._title=null}
 };
-$("editorCancel").onclick=dismissSheets;
+$("editorCancel").onclick=function(){
+  if(typeof clearEditorDraft==="function")clearEditorDraft();
+  dismissSheets();
+};
 $("editorSave").onclick=function(){
   if(!pending||pending.lat==null){toast("先选一个位置");return}
+  if(pending._saving)return;
+  pending._saving=true;
   var title=$("titleInput").value.trim()||"未命名足迹";
   var note=$("noteInput").value.trim();
+  /* 1.57：先定 id 再存。旧版保存失败时记录已塞进内存、pending.id 还是空，
+     再点保存又新建一条，越存越乱；现在失败重试只更新同一条。 */
+  if(!pending.id)pending.id=Date.now()+"_"+Math.random().toString(36).slice(2,7);
   var savedId=pending.id;
-  if(pending.id){
-    var r=records.find(function(x){return x.id===pending.id});
-    if(r){r.title=title;r.note=note;r.lat=pending.lat;r.lng=pending.lng;r.photos=pending.photos;r.cover=pending.cover;r.photo=pending.photos[pending.cover]||"";r.updatedAt=Date.now()}
+  var exist=records.find(function(x){return x.id===savedId});
+  if(exist){
+    exist.title=title;exist.note=note;exist.lat=pending.lat;exist.lng=pending.lng;
+    exist.photos=pending.photos;exist.cover=pending.cover;
+    exist.photo=pending.photos[pending.cover]||"";exist.updatedAt=Date.now();
   }else{
-    savedId=Date.now()+"_"+Math.random().toString(36).slice(2,7);
     records.unshift({id:savedId,
       title:title,note:note,lat:pending.lat,lng:pending.lng,photos:pending.photos,cover:pending.cover,photo:pending.photos[pending.cover]||"",ts:Date.now(),updatedAt:Date.now()});
   }
-  if(!saveAll())return;
+  if(!saveAll()){pending._saving=false;
+    toast("还没存上：照片占满本机空间，删几条旧记录或导出备份后，再点保存（这条不会重复）");
+    if(typeof saveEditorDraft==="function")saveEditorDraft();
+    return}
+  if(typeof clearEditorDraft==="function")clearEditorDraft();
   var lat=pending.lat,lng=pending.lng;pending=null;
   closeSheets();renderMarkers();map.flyTo([lat,lng],Math.max(map.getZoom(),14));
   toast("足迹已保存 👣");
@@ -2191,7 +2229,9 @@ $("editorSave").onclick=function(){
 
 /* ---------- 底部按钮 ---------- */
 $("btnCheckin").onclick=function(){
-  if(currentPos)openEditor(null,currentPos.lat,currentPos.lng);
+  if(currentPos){openEditor(null,currentPos.lat,currentPos.lng);
+    if(currentPos.cached&&pending){pending._fromCache=true;
+      $("locText").textContent="📍 上次位置（正在定位，定到位自动更新）"}}
   else{
     closeGlobe();
     toast("还没定到位，拖动地图选位置");
@@ -5251,11 +5291,11 @@ var ACCT_KEY="footprint_account_v1",DEL_KEY="footprint_deleted_v1";
 function acct(){try{return JSON.parse(localStorage.getItem(ACCT_KEY)||"null")}catch(e){return null}}
 function setAcct(a){try{a?localStorage.setItem(ACCT_KEY,JSON.stringify(a)):localStorage.removeItem(ACCT_KEY)}catch(e){}}
 function deletedIds(){try{return JSON.parse(localStorage.getItem(DEL_KEY)||"[]")}catch(e){return[]}}
-function api(path,method,obj){
+function api(path,method,obj,timeoutMs){
   var a=acct(),h={"Content-Type":"application/json"};
   if(a&&a.token)h["Authorization"]="Bearer "+a.token;
   var ctl=(window.AbortController)?new AbortController():null;
-  var timer=ctl?setTimeout(function(){ctl.abort()},20000):null; // 1.31：20 秒超时，弱网不挂死
+  var timer=ctl?setTimeout(function(){ctl.abort()},timeoutMs||20000):null;
   return fetch(API_BASE+path,{method:method||"GET",headers:h,signal:ctl?ctl.signal:undefined,
     body:obj?JSON.stringify(obj):undefined}).then(function(r){
     if(timer)clearTimeout(timer);
@@ -5353,7 +5393,7 @@ function syncNow(manual){
   if(syncing){syncPending=true;return Promise.resolve(false)}
   syncing=true;refreshAccountUI("同步中…");
   function attempt(retries){
-    return api("/sync/pull").then(function(pull){
+    return api("/sync/pull",null,null,60000).then(function(pull){
       if(pull._status===401)throw{auth:true};
       if(pull._status!==200)throw{net:true};
       var merged=mergeData(localData(),pull.data);
@@ -5361,7 +5401,7 @@ function syncNow(manual){
       if(dataSig(merged)===dataSig(pull.data)){
         a.version=pull.version;a.lastSync=Date.now();setAcct(a);return true; // 无变化，不全量推送
       }
-      return api("/sync/push","POST",{baseVersion:pull.version,data:merged}).then(function(push){
+      return api("/sync/push","POST",{baseVersion:pull.version,data:merged},180000).then(function(push){ /* 1.57：带照片全量推送给足3分钟，旧版20秒必超时、照片永远同步不上去 */
         if(push._status===409&&retries>0)return attempt(retries-1);
         if(push._status!==200)throw{net:true};
         a.version=push.version;a.lastSync=Date.now();setAcct(a);
@@ -5607,22 +5647,37 @@ var idbSettled=false,_idbRetries=0;
    IDB 是异步的：旧版保存只排了 300ms 防抖定时器，打完卡马上退软件/
    被系统回收，定时器没跑到，打卡就没了。 */
 function writeJournal(){
+  /* 返回是否至少同步落了一份。1.57：多照片记录整条塞不进 LS 配额时
+     逐级退：整条 -> 只留封面 -> 不带照片留文字，绝不整份失败；
+     旧版兜底取 photos[0] 还可能不是封面。 */
   try{
     var sorted=records.slice().sort(function(a,b){return(b.updatedAt||b.ts||0)-(a.updatedAt||a.ts||0)});
     var out=[],size=0;
     for(var i=0;i<sorted.length&&out.length<5;i++){
       var str=JSON.stringify(sorted[i]);
-      if(size+str.length>1500000&&out.length)break;
+      if(size+str.length>1200000&&out.length)break;
       size+=str.length;out.push(sorted[i]);
     }
     localStorage.setItem("footprint_journal_v1",JSON.stringify(out));
-  }catch(e){
-    try{
-      var r=records.slice().sort(function(a,b){return(b.updatedAt||b.ts||0)-(a.updatedAt||a.ts||0)})[0];
-      if(r){var c={};for(var k in r)c[k]=r[k];c.photos=(r.photos||[]).slice(0,1);c.photo=c.photos[0]||"";
-        localStorage.setItem("footprint_journal_v1",JSON.stringify([c]));}
-    }catch(e2){}
-  }
+    return true;
+  }catch(e){}
+  try{
+    var r=records.slice().sort(function(a,b){return(b.updatedAt||b.ts||0)-(a.updatedAt||a.ts||0)})[0];
+    if(!r)return false;
+    var c={};for(var k in r)c[k]=r[k];
+    var cover=(r.photos||[])[r.cover||0]||r.photo||"";
+    c.photos=cover?[cover]:[];c.cover=0;c.photo=cover;
+    localStorage.setItem("footprint_journal_v1",JSON.stringify([c]));
+    return true;
+  }catch(e2){}
+  try{
+    var r2=records.slice().sort(function(a,b){return(b.updatedAt||b.ts||0)-(a.updatedAt||a.ts||0)})[0];
+    if(!r2)return false;
+    var c2={};for(var k2 in r2)c2[k2]=r2[k2];
+    c2.photos=[];c2.photo="";c2.cover=0;
+    localStorage.setItem("footprint_journal_v1",JSON.stringify([c2]));
+    return true;
+  }catch(e3){return false}
 }
 function idbOpen(cb){
   if(!window.indexedDB)return cb(null);
@@ -5676,7 +5731,10 @@ function persistIdb(immediate){
 window.__footprintFlush=function(){
   writeJournal();
   if(idbReady)persistIdb(true);
-  try{localStorage.setItem(LS_KEY,JSON.stringify(records))}catch(e){}
+  else try{localStorage.setItem(LS_KEY,JSON.stringify(records))}catch(e){}
+  /* 1.57：IDB 就绪时不再把含照片的全部记录镜像进 localStorage——
+     它占满小空间配额，反而让打卡日志/草稿写不进去。IDB+日志+同步够了。 */
+  if(typeof saveEditorDraft==="function")saveEditorDraft();
 };
 document.addEventListener("visibilitychange",function(){if(document.hidden)window.__footprintFlush()});
 window.addEventListener("pagehide",function(){window.__footprintFlush()});
@@ -5731,7 +5789,7 @@ function initIdb(){
           /* 1.55：不再清空 LS——留一份镜像当第二备份（装不下就靠日志+IDB）。
              旧版清空后启动 records 为空，IDB 一慢打卡就像没了。
              镜像过期也安全：合并按 updatedAt 取新、删除名单过滤。 */
-          try{localStorage.setItem(LS_KEY,JSON.stringify(records))}catch(e){}
+          try{localStorage.removeItem(LS_KEY)}catch(e){} /* 1.57 释放镜像配额给日志 */
           try{localStorage.setItem(TRACK_KEY,"[]");
               localStorage.setItem("footprint_idb_v1","1")}catch(e){}
           updateStorageState();
@@ -6560,7 +6618,7 @@ $("geoGameClose").onclick=function(){openList()};
 /* ---------- 1.56 体验优化 1-6（增量，不动定版设计） ---------- */
 /* 1 秒定位：恢复上次位置先显示，真实定位回来平滑靠拢；持续缓存 */
 try{var _lp=JSON.parse(localStorage.getItem("footprint_last_pos")||"null");
- if(_lp&&Date.now()-_lp.at<86400000&&!currentPos){currentPos={lat:_lp.lat,lng:_lp.lng,acc:_lp.acc||50};dispPos={lat:_lp.lat,lng:_lp.lng};firstLocate=false;
+ if(_lp&&Date.now()-_lp.at<86400000&&!currentPos){currentPos={lat:_lp.lat,lng:_lp.lng,acc:_lp.acc||50,cached:true};dispPos={lat:_lp.lat,lng:_lp.lng};firstLocate=false;
   setTimeout(function(){try{if(globe.open&&globe.loaded)orientGlobeTo(_lp.lat,_lp.lng)}catch(e){}},600);}}catch(e){}
 setInterval(function(){if(currentPos)try{localStorage.setItem("footprint_last_pos",JSON.stringify({lat:currentPos.lat,lng:currentPos.lng,acc:currentPos.acc,at:Date.now()}))}catch(e){}},3000);
 /* 2 打卡自动识别：打开编辑自动填地点名+天气预览，一键保存 */
@@ -6580,7 +6638,8 @@ openEditorSheet=function(){_prevOpen156();
   fetch("https://nominatim.openstreetmap.org/reverse?format=json&zoom=16&accept-language=zh-CN&lat="+lat+"&lon="+lng)
    .then(function(r){return r.json()}).then(function(j){var n=(j&&j.name)||(j&&j.address&&(j.address.amenity||j.address.road||j.address.suburb))||city;
     if(n&&pending&&pending.lat===lat){if(!$("titleInput").value.trim()||/打卡$/.test($("titleInput").value))$("titleInput").value=n;
-     _v156Info.textContent="📍 "+n+(city&&city!==n?" · "+city:"")+" · "+_v156Info.textContent.split("· 🌤")[1].replace(/^/,"🌤 ")}}).catch(function(){});
+     var _w=_v156Info.textContent.split("· 🌤")[1];
+     _v156Info.textContent="📍 "+n+(city&&city!==n?" · "+city:"")+(_w?" · 🌤 "+_w:"")}}).catch(function(){});
   if(typeof fetchWeather==="function")fetchWeather(lat,lng,Date.now()).then(function(w){
     if(pending&&pending.lat===lat)_v156Info.textContent=_v156Info.textContent.replace(/🌤.*$/,weatherLine(w))}).catch(function(){});
  }
@@ -7998,6 +8057,7 @@ $("editorSave").onclick=function(){
   var tags=_selTags.slice();
   var pid=pending?pending.id:null,plat=pending?pending.lat:null,plng=pending?pending.lng:null;
   _prevEditorSave.call(this);
+  if(pending)return; /* 保存没成功/没关面板，不乱改旧记录 */
   var r=pid?records.find(function(x){return x.id===pid})
            :records.find(function(x){return x.lat===plat&&x.lng===plng});
   if(r){r.tags=tags;r.updatedAt=Date.now();saveAll()}
@@ -8948,6 +9008,7 @@ $("editorSave").onclick=function(){
   var mood=_selMood;
   var pid=pending?pending.id:null,plat=pending?pending.lat:null,plng=pending?pending.lng:null;
   _prevEditorSave2.call(this);
+  if(pending)return;
   var r=pid?records.find(function(x){return x.id===pid})
            :records.find(function(x){return x.lat===plat&&x.lng===plng});
   if(r){r.mood=mood;r.updatedAt=Date.now();saveAll()}
@@ -9383,6 +9444,112 @@ window.__footprintBack=function(){
   return _origBackTe?_origBackTe():false;
 };
 
+
+/* ---------- 1.57 打卡全流程修复 ----------
+   根因链：选图走 WebView 文件选择器、网页全尺寸解码原图压缩，内存爆/被回收；
+   选图期间 Activity 被系统回收回来结果丢弃；打卡草稿不落盘，面板一关照片全没；
+   localStorage 全量镜像占配额让日志写不进；保存失败重复建记录；同步20秒超时。
+   修法：原生选图采样压缩+结果队列补送（MainActivity），这里负责草稿落盘/恢复、
+   照片接收、缓存位置自动纠正。定版设计（地球主界面/面板样式/保存回地球）不动。 */
+var _draftTimer=null,_earlyPhotoBatches=[],_draftRestoreDone=false;
+function _draftDb(cb){
+  if(typeof idbDb!=="undefined"&&idbDb&&idbReady){cb(idbDb);return}
+  idbOpen(cb);
+}
+function saveEditorDraft(){
+  if(!pending)return;
+  if(!$("editorSheet").classList.contains("open")&&!pending.photos.length)return;
+  clearTimeout(_draftTimer);
+  _draftTimer=setTimeout(function(){
+    if(!pending)return;
+    var draft={at:Date.now(),
+      pending:{id:pending.id,lat:pending.lat,lng:pending.lng,
+               photos:pending.photos.slice(),cover:pending.cover},
+      title:$("titleInput").value,note:$("noteInput").value};
+    _draftDb(function(db){if(db)idbPut(db,"editorDraft",draft,function(){})});
+  },250);
+}
+function clearEditorDraft(){
+  clearTimeout(_draftTimer);
+  _draftDb(function(db){
+    if(!db)return;
+    try{db.transaction("kv","readwrite").objectStore("kv").delete("editorDraft")}catch(e){}
+  });
+}
+function _applyPhotoBatch(batch){
+  if(!pending)pending={id:null,lat:currentPos?currentPos.lat:map.getCenter().lat,
+                        lng:currentPos?currentPos.lng:map.getCenter().lng,photos:[],cover:0};
+  if(!pending.photos)pending.photos=[];
+  var n=0;
+  (batch.photos||[]).forEach(function(d){
+    if(d&&d.indexOf("data:image/")===0){pending.photos.push(d);n++}
+  });
+  if(!$("editorSheet").classList.contains("open"))openEditorSheet();
+  renderPhotoPick();updateLocText();
+  toast(n?("已添加 "+n+" 张照片"+(batch.failed?"，"+batch.failed+" 张读不出来已跳过":""))
+         :"照片读不出来，换一张试试");
+  saveEditorDraft();
+  if(window.AndroidPhoto&&AndroidPhoto.ack&&batch.id)AndroidPhoto.ack(batch.id);
+}
+window.__photoPicked=function(payload){
+  var batch;
+  try{batch=typeof payload==="string"?JSON.parse(payload):payload}catch(e){return}
+  if(!batch||!batch.photos)return;
+  if(pending){_applyPhotoBatch(batch);return}
+  /* 页面刚重建、草稿还没恢复：先攒着，等草稿恢复合并，超时就新建打卡接住 */
+  _earlyPhotoBatches.push(batch);
+  restoreEditorDraft(function(){
+    if(_earlyPhotoBatches.length){
+      var bs=_earlyPhotoBatches;_earlyPhotoBatches=[];
+      bs.forEach(_applyPhotoBatch);
+    }
+  });
+  setTimeout(function(){
+    if(_earlyPhotoBatches.length){
+      var bs=_earlyPhotoBatches;_earlyPhotoBatches=[];
+      bs.forEach(_applyPhotoBatch);
+    }
+  },2500);
+};
+window.__photoPickError=function(msg){toast(msg||"照片没选上，再试一次")};
+function restoreEditorDraft(done){
+  if(_draftRestoreDone){if(done)done();return}
+  _draftRestoreDone=true;
+  _draftDb(function(db){
+    if(!db){if(done)done();return}
+    idbGet(db,"editorDraft",function(draft){
+      try{
+        if(draft&&draft.pending&&Date.now()-(draft.at||0)<48*3600*1000
+           &&((draft.pending.photos||[]).length||draft.title)
+           &&!pending&&!$("editorSheet").classList.contains("open")){
+          pending={id:draft.pending.id||null,lat:draft.pending.lat,lng:draft.pending.lng,
+                   photos:(draft.pending.photos||[]).slice(),cover:draft.pending.cover||0};
+          $("editorTitle").textContent=pending.id?"编辑足迹":"添加足迹";
+          $("titleInput").value=draft.title||"";
+          $("noteInput").value=draft.note||"";
+          openEditorSheet();
+          toast("已恢复未保存的打卡，照片都在，保存或点取消即可");
+        }
+      }catch(e){}
+      if(done)done();
+    });
+  });
+}
+var _origRenderPhotoPick157=renderPhotoPick;
+renderPhotoPick=function(){_origRenderPhotoPick157();saveEditorDraft()};
+["titleInput","noteInput"].forEach(function(id){
+  $(id).addEventListener("input",saveEditorDraft);
+});
+/* 缓存位置打卡：真实定位回来自动纠正 pending（watch 回调已绑定旧 onPos，用轮询） */
+setInterval(function(){
+  if(pending&&pending._fromCache&&currentPos&&!currentPos.cached
+     &&$("editorSheet").classList.contains("open")){
+    pending.lat=currentPos.lat;pending.lng=currentPos.lng;pending._fromCache=false;
+    updateLocText();saveEditorDraft();
+    toast("定位更新到当前位置了");
+  }
+},2000);
+setTimeout(function(){restoreEditorDraft()},1200);
 
 refreshFriendNotifyBtn();
 updateStorageState();
