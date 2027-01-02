@@ -909,6 +909,16 @@ function load(){
     var old=by[r.id];
     if(!old||(r.updatedAt||r.ts||0)>=(old.updatedAt||old.ts||0))by[r.id]=r;
   });
+  /* 1.60：原生文件日志（同步落盘，不受 WebView 配额/IDB 状态影响） */
+  try{
+    if(window.AndroidStore&&AndroidStore.loadJournal){
+      (JSON.parse(AndroidStore.loadJournal()||"[]")||[]).forEach(function(r){
+        if(!r||!r.id||del[r.id])return;
+        var old=by[r.id];
+        if(!old||(r.updatedAt||r.ts||0)>=(old.updatedAt||old.ts||0))by[r.id]=r;
+      });
+    }
+  }catch(e){}
   var out=Object.keys(by).map(function(id){return by[id]}).sort(function(a,b){return(b.ts||0)-(a.ts||0)});
   out.forEach(migrate);return out;
 }
@@ -2199,6 +2209,15 @@ $("editorSave").onclick=function(){
   if(!pending||pending.lat==null){toast("先选一个位置");return}
   if(pending._saving)return;
   pending._saving=true;
+  try{editorSaveInner()}catch(e){
+    /* 1.60：保存链任何一环抛错都不能把 _saving 卡死——旧版卡死后
+       再点保存毫无反应，用户看到的就是“保存不了”。 */
+    if(pending)pending._saving=false;
+    toast("保存时出错了，再点一次保存试试（照片还在面板里）");
+    if(typeof saveEditorDraft==="function")saveEditorDraft();
+  }
+};
+function editorSaveInner(){
   var title=$("titleInput").value.trim()||"未命名足迹";
   var note=$("noteInput").value.trim();
   /* 1.57：先定 id 再存。旧版保存失败时记录已塞进内存、pending.id 还是空，
@@ -2215,17 +2234,18 @@ $("editorSave").onclick=function(){
       title:title,note:note,lat:pending.lat,lng:pending.lng,photos:pending.photos,cover:pending.cover,photo:pending.photos[pending.cover]||"",ts:Date.now(),updatedAt:Date.now()});
   }
   if(!saveAll()){pending._saving=false;
-    toast("还没存上：照片占满本机空间，删几条旧记录或导出备份后，再点保存（这条不会重复）");
+    toast("还没存上：本机存储写不进去，检查手机剩余空间后，再点保存（这条不会重复）");
     if(typeof saveEditorDraft==="function")saveEditorDraft();
     return}
   if(typeof clearEditorDraft==="function")clearEditorDraft();
   var lat=pending.lat,lng=pending.lng;pending=null;
-  closeSheets();renderMarkers();map.flyTo([lat,lng],Math.max(map.getZoom(),14));
+  /* 1.60：记录已落盘，界面刷新出错也不能让用户以为没保存 */
+  try{closeSheets();renderMarkers();map.flyTo([lat,lng],Math.max(map.getZoom(),14))}catch(e){}
   toast("足迹已保存 👣");
   globeFocus={lat:lat,lng:lng,id:savedId};
   returnGlobeAfterFlow=true; // 地球是主界面：打卡保存后回地球，自动转到并高亮新标记
-  maybeReturnGlobe(true);
-};
+  try{maybeReturnGlobe(true)}catch(e){}
+}
 
 /* ---------- 底部按钮 ---------- */
 $("btnCheckin").onclick=function(){
@@ -5647,9 +5667,21 @@ var idbSettled=false,_idbRetries=0;
    IDB 是异步的：旧版保存只排了 300ms 防抖定时器，打完卡马上退软件/
    被系统回收，定时器没跑到，打卡就没了。 */
 function writeJournal(){
-  /* 返回是否至少同步落了一份。1.57：多照片记录整条塞不进 LS 配额时
-     逐级退：整条 -> 只留封面 -> 不带照片留文字，绝不整份失败；
-     旧版兜底取 photos[0] 还可能不是封面。 */
+  /* 返回是否至少同步落了一份。1.60：先写原生文件日志（同步+fsync，
+     不受 localStorage 配额与 IndexedDB 是否就绪影响），成功即算落盘；
+     网页版/原生失败再退 localStorage 逐级兜底。 */
+  try{
+    if(window.AndroidStore&&AndroidStore.saveJournal){
+      var sortedN=records.slice().sort(function(a,b){return(b.updatedAt||b.ts||0)-(a.updatedAt||a.ts||0)});
+      var outN=[],sizeN=0;
+      for(var iN=0;iN<sortedN.length&&outN.length<5;iN++){
+        var strN=JSON.stringify(sortedN[iN]);
+        if(sizeN+strN.length>8000000&&outN.length)break;
+        sizeN+=strN.length;outN.push(sortedN[iN]);
+      }
+      if(AndroidStore.saveJournal(JSON.stringify(outN)))return true;
+    }
+  }catch(eN){}
   try{
     var sorted=records.slice().sort(function(a,b){return(b.updatedAt||b.ts||0)-(a.updatedAt||a.ts||0)});
     var out=[],size=0;
@@ -5740,9 +5772,23 @@ document.addEventListener("visibilitychange",function(){if(document.hidden)windo
 window.addEventListener("pagehide",function(){window.__footprintFlush()});
 var _wrappedSaveAll=saveAll,_wrappedSaveTrack=saveTrack;
 saveAll=function(){
-  writeJournal(); /* 先同步落日志，再异步写 IDB，杀进程也不丢刚打的卡 */
+  var journalOk=writeJournal(); /* 先同步落日志，再异步写 IDB，杀进程也不丢刚打的卡 */
+  /* 1.60 全量快照后台写原生文件，IDB 坏了也能从快照合并回来 */
+  try{if(window.AndroidStore&&AndroidStore.saveSnapshot){
+    var _snap=JSON.stringify(localData());
+    if(_snap.length<40000000)AndroidStore.saveSnapshot(_snap)}}catch(e){}
   if(idbReady){persistIdb(true);scheduleSync(false);return true}
-  return _wrappedSaveAll();
+  /* 1.60 根因修复：IDB 没就绪/打开失败时，旧版回退写 localStorage
+     全量记录，含照片必超配额 -> saveAll 返回 false -> 保存被整条挡住。
+     现在日志已同步落盘就放行，IDB 后台重试就绪后再对齐全量。 */
+  var lsOk=false;
+  try{localStorage.setItem(LS_KEY,JSON.stringify(records));lsOk=true}catch(e2){}
+  if(!idbReady&&typeof initIdb==="function"&&!saveAll._idbRetrying){
+    saveAll._idbRetrying=true;
+    setTimeout(function(){saveAll._idbRetrying=false;if(!idbReady)initIdb()},3000);
+  }
+  scheduleSync(false);
+  return journalOk||lsOk;
 };
 saveTrack=function(){
   if(idbReady){persistIdb();scheduleSync(true);return}
@@ -5762,18 +5808,28 @@ function initIdb(){
          重试两次，期间同步被 idbSettled 闸门挡住，不会把空数据推上服务器；
          日志里的最近打卡启动时已合并显示。 */
       var inIdb=false;try{inIdb=localStorage.getItem("footprint_idb_v1")==="1"}catch(e){}
-      if(inIdb&&_idbRetries<2){_idbRetries++;setTimeout(initIdb,2000);return}
+      if(_idbRetries<6){_idbRetries++;setTimeout(initIdb,3000);
+        if(_idbRetries>=3)idbSettled=true; /* 先放行同步（日志/快照兜底），后台继续重试 IDB */
+        updateStorageState();return}
       idbSettled=true;updateStorageState();
       if(inIdb)toast("大空间记录加载失败，先显示日志里的最近打卡，重启软件再试");
       return;
     }
     idbGet(db,"data",function(saved){
       var merged=saved?mergeData(localData(),saved):localData();
+      /* 1.60：原生全量快照也参与合并，IDB 数据不全时补齐 */
+      try{
+        if(window.AndroidStore&&AndroidStore.loadSnapshot){
+          var snap=JSON.parse(AndroidStore.loadSnapshot()||"null");
+          if(snap&&snap.records)merged=mergeData(merged,snap);
+        }
+      }catch(e){}
       var payload={records:merged.records,track:merged.track,
                    deletedIds:merged.deletedIds,trackFix:merged.trackFix||null,
                    trash:merged.trash||[],trashGone:merged.trashGone||[],updatedAt:Date.now()};
       idbPut(db,"data",payload,function(ok){
-        if(!ok){idbSettled=true;updateStorageState();return} /* 迁移写失败：不切换、不清老数据 */
+        if(!ok){idbSettled=true;updateStorageState();
+          setTimeout(function(){if(!idbReady)initIdb()},10000);return} /* 迁移写失败：不切换、不清老数据，后台重试 */
         idbGet(db,"data",function(check){
           if(!check||(check.records||[]).length!==merged.records.length
              ||(check.track||[]).length!==merged.track.length){
@@ -8056,7 +8112,7 @@ var _prevEditorSave=$("editorSave").onclick;
 $("editorSave").onclick=function(){
   var tags=_selTags.slice();
   var pid=pending?pending.id:null,plat=pending?pending.lat:null,plng=pending?pending.lng:null;
-  _prevEditorSave.call(this);
+  try{_prevEditorSave.call(this)}catch(e){if(pending)pending._saving=false;throw e}
   if(pending)return; /* 保存没成功/没关面板，不乱改旧记录 */
   var r=pid?records.find(function(x){return x.id===pid})
            :records.find(function(x){return x.lat===plat&&x.lng===plng});
@@ -9007,7 +9063,7 @@ var _prevEditorSave2=$("editorSave").onclick;
 $("editorSave").onclick=function(){
   var mood=_selMood;
   var pid=pending?pending.id:null,plat=pending?pending.lat:null,plng=pending?pending.lng:null;
-  _prevEditorSave2.call(this);
+  try{_prevEditorSave2.call(this)}catch(e){if(pending)pending._saving=false;throw e}
   if(pending)return;
   var r=pid?records.find(function(x){return x.id===pid})
            :records.find(function(x){return x.lat===plat&&x.lng===plng});

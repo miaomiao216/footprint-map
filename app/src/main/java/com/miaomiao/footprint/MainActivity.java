@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new FileBridge(), "AndroidFile");
         webView.addJavascriptInterface(new NotifyBridge(), "AndroidNotify");
         webView.addJavascriptInterface(new PhotoBridge(), "AndroidPhoto");
+        webView.addJavascriptInterface(new StoreBridge(), "AndroidStore");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
@@ -144,6 +145,60 @@ public class MainActivity extends Activity {
         if (TrackService.isEnabled(this) && hasFineLocation()) startTrackService();
     }
 
+
+
+    /* ---------- 1.60 原生耐久存储 ----------
+       保存不能再只靠 WebView 的 localStorage/IndexedDB：IDB 没就绪/打开失败时
+       旧版回退写 localStorage 全量记录（含照片必超配额），保存被整条挡住；
+       IDB 异步写没提交就被杀也会丢。原生文件同步写+fsync+原子改名，
+       日志（最近记录）同步落盘才算保存成功，全量快照后台写。 */
+    public class StoreBridge {
+        @JavascriptInterface public boolean saveJournal(String json) {
+            return writeStoreFile("footprint-journal.json", json, true);
+        }
+        @JavascriptInterface public String loadJournal() {
+            return readStoreFile("footprint-journal.json");
+        }
+        @JavascriptInterface public boolean saveSnapshot(final String json) {
+            new Thread(new Runnable() { @Override public void run() {
+                writeStoreFile("footprint-snapshot.json", json, true);
+            }}).start();
+            return true;
+        }
+        @JavascriptInterface public String loadSnapshot() {
+            return readStoreFile("footprint-snapshot.json");
+        }
+    }
+    private boolean writeStoreFile(String name, String text, boolean sync) {
+        try {
+            File dir = getFilesDir();
+            File tmp = new File(dir, name + ".tmp");
+            File dst = new File(dir, name);
+            FileOutputStream os = new FileOutputStream(tmp);
+            os.write(text.getBytes("UTF-8"));
+            os.flush();
+            if (sync) os.getFD().sync();
+            os.close();
+            if (!tmp.renameTo(dst)) {
+                // 个别文件系统改名不覆盖：先删目标再改
+                if (dst.exists()) dst.delete();
+                return tmp.renameTo(dst);
+            }
+            return true;
+        } catch (Exception e) { return false; }
+    }
+    private String readStoreFile(String name) {
+        try {
+            File f = new File(getFilesDir(), name);
+            if (!f.exists()) return "";
+            BufferedReader br = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(f), "UTF-8"));
+            StringBuilder sb = new StringBuilder(); String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+            return sb.toString();
+        } catch (Exception e) { return ""; }
+    }
 
     /* ---------- 1.57 原生选图/压缩 ----------
        旧链路：WebView 文件选择器把原图 File 交给网页，网页 createImageBitmap

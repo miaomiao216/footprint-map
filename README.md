@@ -5,8 +5,8 @@
 搜地名（Nominatim）选点、已有记录改位置/编辑/删除、记录列表时间线。
 数据存手机本地 localStorage（照片压缩长边≤1200px JPEG base64）。
 
-- 包名：com.miaomiao.footprint，versionCode 60 / versionName 1.59
-- 下载安装：到本仓库 Releases 页面下载最新 APK（footprint-map-v1.59.apk），在安卓手机上打开安装；国内直连慢时可用加速链接 https://gh-proxy.com/https://github.com/miaomiao216/footprint-map/releases/download/v1.59/footprint-map-v1.59.apk；如提示未知来源，允许浏览器/文件管理器安装即可。已装旧版可直接覆盖安装，数据保留
+- 包名：com.miaomiao.footprint，versionCode 61 / versionName 1.60
+- 下载安装：到本仓库 Releases 页面下载最新 APK（footprint-map-v1.60.apk），在安卓手机上打开安装；国内直连慢时可用加速链接 https://gh-proxy.com/https://github.com/miaomiao216/footprint-map/releases/download/v1.60/footprint-map-v1.60.apk；如提示未知来源，允许浏览器/文件管理器安装即可。已装旧版可直接覆盖安装，数据保留
 - minSdk 26，targetSdk 34，debug 签名
 - 重新打包：`./build.sh`（依赖 ~/workspace/tools/jdk17 与 android-sdk）
 - 源码：app/src/main/（MainActivity.java + assets/index.html + Leaflet）
@@ -28,11 +28,21 @@
 <!-- 维护约定：每个版本都用 details 标签折叠，包括最新版；发新版时把新版本折叠块加到最上面，版本按新到旧排列，不要平铺长文。 -->
 
 <details>
+<summary><b>v1.60 (versionCode 61) 保存不了足迹修复：原生耐久存储</b></summary>
+
+- 根因：保存仍只靠 WebView 存储。IndexedDB 没就绪/打开失败时，旧版回退写 localStorage 全量记录，含照片必超配额，saveAll 返回失败、保存被整条挡住；IDB 异步写没提交就被杀也会丢；保存链抛错还会把 _saving 卡死，再点保存毫无反应
+- 修复：新增原生 AndroidStore 桥，打卡日志同步写应用文件目录（fsync+原子改名），落盘才算保存成功，不受 localStorage 配额与 IDB 状态影响；全量快照后台写原生文件，启动与 IDB/日志合并；IDB 未就绪时日志已落盘即放行保存并后台重试 IDB；保存全链 try/catch，异常重置状态并提示，界面刷新出错不再误报没保存
+- 本版 APK 同步发到 GitHub Releases（footprint-map-v1.60.apk）；1.59 用户走增量补丁
+- 定版地球/街道/打卡面板样式与保存回地球未动；无真机验证
+
+</details>
+
+<details>
 <summary><b>v1.59 (versionCode 60) 更新下载修复：加速源优先 + 慢源自动切换</b></summary>
 
 - 根因：增量补丁是 1.58 客户端才有的功能，从 1.57 及更早升级仍走旧客户端全量下载；2027-01-02 从国内 ECS 实测三条全量线——GitHub 直连约 25KB/s、临时镜像 0（连不上）、ECS+Funnel 约 20KB/s，33MB 要近半小时且易超时，表现为“连下载安装都不行”。签名无问题（v2/v3 同一 debug 证书）
 - 修复：version.json 全量源改为加速镜像（gh-proxy）优先、GitHub 直连与 ECS 备用，移除已失效的临时镜像；客户端新增慢源自动切换（开下 12 秒平均低于 60KB/s 且有备用源时自动换源，.part 断点保留）、连接/读超时缩短、进度显示当前源、多基底增量补丁（patches 数组）
-- 本版 APK 同步发到 GitHub Releases（footprint-map-v1.59.apk）；1.58 用户走约 33KB 增量补丁，1.57 及更早走加速源全量
+- 本版 APK 同步发到 GitHub Releases（footprint-map-v1.60.apk）；1.58 用户走约 33KB 增量补丁，1.57 及更早走加速源全量
 - 定版地球/街道/打卡未动；无真机验证
 
 </details>
