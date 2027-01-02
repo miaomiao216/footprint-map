@@ -740,30 +740,33 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private volatile boolean downloadCancelled = false;
+
     private void showUpdateDialog(final JSONObject j) {
         String msg = "新版本 " + j.optString("versionName", "") + "\n\n" + j.optString("notes", "");
+        long patchSize = j.optLong("patchSize", 0);
+        long apkSize = j.optLong("apkSize", 0);
+        if (patchSize > 0 && j.optInt("patchBaseVersionCode", -1) == localVersionCode()) {
+            msg += "\n\n增量更新，只需下载约 " + Math.max(1, patchSize / 1024) + "KB";
+        } else if (apkSize > 0) {
+            msg += "\n\n安装包约 " + (apkSize / 1024 / 1024) + "MB，支持断点续传";
+        }
         new AlertDialog.Builder(this)
                 .setTitle("足迹地图有新版本")
                 .setMessage(msg)
                 .setPositiveButton("立即更新", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
-                        java.util.List<String> urls = new ArrayList<String>();
-                        org.json.JSONArray arr = j.optJSONArray("apkUrls");
-                        if (arr != null) for (int i = 0; i < arr.length(); i++) {
-                            String u = arr.optString(i, ""); if (!u.isEmpty()) urls.add(u);
-                        }
-                        String main = j.optString("apkUrl", "");
-                        if (!main.isEmpty() && !urls.contains(main)) urls.add(0, main);
-                        downloadAndInstall(urls, 0);
+                        startUpdateDownload(j);
                     }
                 })
                 .setNegativeButton("以后再说", null)
                 .show();
     }
 
-    private void downloadAndInstall(final java.util.List<String> apkUrls, final int idx) {
-        final String apkUrl = idx < apkUrls.size() ? apkUrls.get(idx) : "";
-        if (apkUrl == null || apkUrl.isEmpty()) { toast("更新地址为空"); return; }
+    /* 更新下载（1.58）：优先增量补丁（几十~几百KB），基底校验不过/补丁失败
+       自动回退全量；全量支持断点续传（.part 保留，取消/断网后重试接着下）、
+       自动重试、多地址依次尝试，下载完校验 SHA256 再安装。 */
+    private void startUpdateDownload(final JSONObject j) {
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(this)
                     .setTitle("需要允许安装")
@@ -779,53 +782,190 @@ public class MainActivity extends Activity {
                     .setNegativeButton("取消", null).show();
             return;
         }
+        final java.util.List<String> urls = new ArrayList<String>();
+        String main = j.optString("apkUrl", "");
+        if (!main.isEmpty()) urls.add(main);
+        org.json.JSONArray arr = j.optJSONArray("apkUrls");
+        if (arr != null) for (int i = 0; i < arr.length(); i++) {
+            String u = arr.optString(i, "");
+            if (!u.isEmpty() && !urls.contains(u)) urls.add(u);
+        }
+        downloadCancelled = false;
         final ProgressDialog pd = new ProgressDialog(this);
         pd.setTitle("正在下载新版本");
+        pd.setMessage("连接中…");
         pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-        pd.setCancelable(false);
+        pd.setMax(100);
+        pd.setCancelable(true);
+        pd.setCanceledOnTouchOutside(false);
+        pd.setButton(DialogInterface.BUTTON_NEGATIVE, "取消（已下载部分保留）",
+                new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { downloadCancelled = true; }
+                });
         pd.show();
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    HttpURLConnection c = (HttpURLConnection) new URL(apkUrl).openConnection();
-                    c.setConnectTimeout(15000); c.setReadTimeout(30000);
-                    if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
-                    int total = c.getContentLength();
-                    File out = new File(getCacheDir(), "footprint-update.apk");
-                    InputStream in = c.getInputStream();
-                    OutputStream os = new FileOutputStream(out);
-                    byte[] buf = new byte[65536]; int len; long done = 0;
-                    while ((len = in.read(buf)) > 0) {
-                        os.write(buf, 0, len); done += len;
-                        if (total > 0) {
-                            final int pct = (int) (done * 100 / total);
-                            ui.post(new Runnable() { @Override public void run() { pd.setProgress(pct); } });
-                        }
-                    }
-                    os.close(); in.close();
+                    File apk = tryPatchUpdate(j, pd);
+                    if (apk == null && !downloadCancelled) apk = downloadFullApk(j, urls, pd);
+                    final File ready = apk;
                     ui.post(new Runnable() { @Override public void run() { pd.dismiss(); } });
-                    installApk(out);
+                    if (ready != null) installApk(ready);
+                    else if (!downloadCancelled) showDownloadFailed(j);
                 } catch (final Exception e) {
-                    if (idx + 1 < apkUrls.size()) { // 这个下载地址不行，自动换下一个
-                        ui.post(new Runnable() { @Override public void run() { pd.dismiss(); } });
-                        downloadAndInstall(apkUrls, idx + 1);
-                        return;
-                    }
-                    ui.post(new Runnable() {
-                        @Override public void run() {
-                            pd.dismiss();
-                            new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("下载失败")
-                                    .setMessage("新版本没下载下来，检查网络后重试。不影响现在这版正常使用。")
-                                    .setPositiveButton("重试", new DialogInterface.OnClickListener() {
-                                        @Override public void onClick(DialogInterface d, int w) { downloadAndInstall(apkUrls, 0); }
-                                    })
-                                    .setNegativeButton("取消", null).show();
-                        }
-                    });
+                    ui.post(new Runnable() { @Override public void run() { pd.dismiss(); } });
+                    if (!downloadCancelled) showDownloadFailed(j);
                 }
             }
         }).start();
+    }
+
+    private void showDownloadFailed(final JSONObject j) {
+        ui.post(new Runnable() {
+            @Override public void run() {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("下载失败")
+                        .setMessage("新版本没下载下来，已下载的部分保留着，检查网络后重试会接着下。不影响现在这版正常使用。")
+                        .setPositiveButton("重试", new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface d, int w) { startUpdateDownload(j); }
+                        })
+                        .setNegativeButton("取消", null).show();
+            }
+        });
+    }
+
+    private void reportProgress(final ProgressDialog pd, final long done, final long total,
+                                final long startMs, final long startDone) {
+        ui.post(new Runnable() {
+            @Override public void run() {
+                if (total > 0) pd.setProgress((int) (done * 100 / total));
+                long elapsed = Math.max(1, System.currentTimeMillis() - startMs);
+                long speed = (done - startDone) * 1000 / elapsed; // B/s
+                String speedTxt = speed >= 1024 * 1024
+                        ? String.format("%.1fMB/s", speed / 1048576.0)
+                        : Math.max(1, speed / 1024) + "KB/s";
+                pd.setMessage(String.format("%.1f / %.1f MB · %s",
+                        done / 1048576.0, total / 1048576.0, speedTxt));
+            }
+        });
+    }
+
+    /* 增量补丁：基底=已安装 APK，先校验其 SHA256 与补丁声明一致才用。 */
+    private File tryPatchUpdate(JSONObject j, ProgressDialog pd) {
+        try {
+            String patchUrl = j.optString("patchUrl", "");
+            if (patchUrl.isEmpty()) return null;
+            if (j.optInt("patchBaseVersionCode", -1) != localVersionCode()) return null;
+            File base = new File(getPackageCodePath());
+            String baseSha = j.optString("patchBaseSha256", "");
+            if (!baseSha.isEmpty() && !baseSha.equals(PatchUtil.sha256Hex(base))) return null;
+            File patch = new File(getCacheDir(), "footprint-patch.fpd");
+            downloadToFile(patchUrl, patch, j.optLong("patchSize", 0), pd, false);
+            if (downloadCancelled) return null;
+            File out = new File(getCacheDir(), "footprint-update.apk");
+            String sha = PatchUtil.applyPatch(base, patch, out);
+            String expect = j.optString("apkSha256", "");
+            if (!expect.isEmpty() && !expect.equals(sha)) return null;
+            return out;
+        } catch (Exception e) {
+            return null; // 补丁任何环节失败都回退全量
+        }
+    }
+
+    private File downloadFullApk(JSONObject j, java.util.List<String> urls, ProgressDialog pd) {
+        long apkSize = j.optLong("apkSize", 0);
+        String expectSha = j.optString("apkSha256", "");
+        int vc = j.optInt("versionCode", 0);
+        File part = new File(getCacheDir(), "footprint-update-" + vc + ".part");
+        for (int ui2 = 0; ui2 < urls.size(); ui2++) {
+            String url = urls.get(ui2);
+            int maxAttempts = ui2 == 0 && urls.size() > 1 ? 2 : 4; // 镜像失效时尽快切备用源
+            for (int attempt = 0; attempt < maxAttempts && !downloadCancelled; attempt++) {
+                try {
+                    downloadToFile(url, part, apkSize, pd, true);
+                    if (downloadCancelled) return null;
+                    if (apkSize > 0 && part.length() != apkSize) continue;
+                    if (!expectSha.isEmpty() && !expectSha.equals(PatchUtil.sha256Hex(part))) {
+                        part.delete(); // 内容不对，换地址重下
+                        break;
+                    }
+                    File out = new File(getCacheDir(), "footprint-update.apk");
+                    if (out.exists()) out.delete();
+                    if (!part.renameTo(out)) {
+                        // 跨文件系统等极端情况：复制
+                        InputStream in = new FileInputStream(part);
+                        OutputStream os = new FileOutputStream(out);
+                        byte[] buf = new byte[65536]; int len;
+                        while ((len = in.read(buf)) > 0) os.write(buf, 0, len);
+                        os.close(); in.close(); part.delete();
+                    }
+                    return out;
+                } catch (Exception e) {
+                    if (downloadCancelled) return null;
+                    try { Thread.sleep(2000L * (attempt + 1)); } catch (Exception ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+
+    /* 下载到文件；resume=true 时带 Range 续传已有 .part。
+       服务器不支持 Range（回 200）则从头写。 */
+    private void downloadToFile(String url, File out, long expectTotal,
+                                ProgressDialog pd, boolean resume) throws Exception {
+        long done = (resume && out.exists()) ? out.length() : 0;
+        if (expectTotal > 0 && done == expectTotal) return; // 已下完
+        if (expectTotal > 0 && done > expectTotal) { out.delete(); done = 0; }
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setRequestProperty("Accept-Encoding", "identity");
+        if (done > 0) c.setRequestProperty("Range", "bytes=" + done + "-");
+        int code = c.getResponseCode();
+        long total = expectTotal;
+        boolean append = false;
+        if (code == 206) {
+            append = done > 0;
+            String cr = c.getHeaderField("Content-Range"); // bytes a-b/total
+            if (cr != null && cr.contains("/")) {
+                try { total = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim()); }
+                catch (Exception ignored) {}
+            }
+        } else if (code == 200) {
+            done = 0;
+            long cl = c.getContentLengthLong();
+            if (cl > 0) total = cl;
+        } else if (code == 416 && expectTotal > 0 && done == expectTotal) {
+            return;
+        } else {
+            throw new Exception("HTTP " + code);
+        }
+        InputStream in = c.getInputStream();
+        OutputStream os = new FileOutputStream(out, append);
+        byte[] buf = new byte[65536];
+        int len;
+        long startMs = System.currentTimeMillis();
+        long startDone = done;
+        long lastReport = 0;
+        try {
+            while ((len = in.read(buf)) > 0) {
+                if (downloadCancelled) throw new Exception("cancelled");
+                os.write(buf, 0, len);
+                done += len;
+                long now = System.currentTimeMillis();
+                if (now - lastReport > 400) {
+                    lastReport = now;
+                    reportProgress(pd, done, total, startMs, startDone);
+                }
+            }
+            os.flush();
+        } finally {
+            os.close();
+            in.close();
+            c.disconnect();
+        }
+        reportProgress(pd, done, total, startMs, startDone);
+        if (total > 0 && done < total) throw new Exception("incomplete " + done + "/" + total);
     }
 
     private void installApk(File apk) {

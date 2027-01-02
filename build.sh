@@ -23,8 +23,8 @@ echo "== aapt2 link =="
   -A "$PROJ/app/src/main/assets" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 58 \
-  --version-name 1.57 \
+  --version-code 59 \
+  --version-name 1.58 \
   "$BUILD"/compiled_res/*.flat
 
 echo "== javac =="

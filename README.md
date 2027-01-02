@@ -5,15 +5,38 @@
 搜地名（Nominatim）选点、已有记录改位置/编辑/删除、记录列表时间线。
 数据存手机本地 localStorage（照片压缩长边≤1200px JPEG base64）。
 
-- 包名：com.miaomiao.footprint，versionCode 58 / versionName 1.57
-- 下载安装：到本仓库 Releases 页面下载最新 APK（footprint-map-v1.57.apk），在安卓手机上打开安装；如提示未知来源，允许浏览器/文件管理器安装即可。已装旧版可直接覆盖安装，数据保留
+- 包名：com.miaomiao.footprint，versionCode 59 / versionName 1.58
+- 下载安装：到本仓库 Releases 页面下载最新 APK（footprint-map-v1.58.apk），在安卓手机上打开安装；如提示未知来源，允许浏览器/文件管理器安装即可。已装旧版可直接覆盖安装，数据保留
 - minSdk 26，targetSdk 34，debug 签名
 - 重新打包：`./build.sh`（依赖 ~/workspace/tools/jdk17 与 android-sdk）
 - 源码：app/src/main/（MainActivity.java + assets/index.html + Leaflet）
 
+
+## 发布流程（每版必做）
+
+> 用户 2027-01-02 定：**以后每个版本更新都带对应版本的 APK**。没发对应 APK 的版本不算发布完成。
+
+1. 改 `build.sh` 版本号打包，APK 存 `releases/footprint-<versionCode>.apk` 并核 SHA256/签名；同步 `~/workspace/your_files/足迹地图.apk`。
+2. 发布应用内更新（ECS `version.json`，能走增量补丁就走增量），远程哈希核对一致后才切版本。
+3. 同步源码到 GitHub 干净副本并推送；绝不提交 `.gh-config/`、keystore、`server/config.json`、`data.db`、缓存、竞品方案文件。
+4. **发 GitHub Release**：tag `v<versionName>`，资产 `footprint-map-v<versionName>.apk`，必须是与应用内更新同一份 APK（SHA256 一致）。用 `tools/release-github.sh <versionName> <versionCode> <apk路径>`，脚本会校验版本号、上传并核对远程资产 digest。
+5. README：顶部当前版本号/下载文件名更新，新版本记录用 `<details>` 折叠加到版本记录最上面（每个版本都折叠，点标题展开）。
+6. 收尾核对：Release 下载链接可达、远程资产哈希一致、仓库远程树无密钥/配置/缓存文件，再向用户报告版本号与 Release 链接。
+
 ## 版本记录（点标题展开）
 
 <!-- 维护约定：每个版本都用 details 标签折叠，包括最新版；发新版时把新版本折叠块加到最上面，版本按新到旧排列，不要平铺长文。 -->
+
+<details>
+<summary><b>v1.58 (versionCode 59) 更新提速：增量更新 + 断点续传</b></summary>
+
+- 根因：APK 33MB 不大，慢在出口——ECS 只有 2Mbps 且经 Tailscale Funnel 中继，实测约 20KB/s，全量要下近半小时；旧更新服务器不支持 Range，断了只能从头下
+- 增量更新：以已安装旧 APK 为基底的补丁（tools/make_patch.py 生成、Java PatchUtil 应用），双重 SHA256 校验，失败自动回退全量；v1.57→v1.58 补丁仅约 32KB，几秒完成
+- 断点续传：更新服务器换 server/update_server.py（支持 Range/206）；客户端全量下载保留 .part 续传、自动重试、多地址依次尝试、下载完校验 SHA256、可取消保留进度、显示 MB 与速度
+- 本版 APK 同步发到 GitHub Releases（footprint-map-v1.58.apk）；以后每版都带对应版本 APK，见上方发布流程
+- 定版地球/街道/打卡未动；无真机验证
+
+</details>
 
 <details>
 <summary><b>v1.57 (versionCode 58) 打卡图片上传修复（全流程审计）</b></summary>
