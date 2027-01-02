@@ -746,7 +746,17 @@ public class MainActivity extends Activity {
         String msg = "新版本 " + j.optString("versionName", "") + "\n\n" + j.optString("notes", "");
         long patchSize = j.optLong("patchSize", 0);
         long apkSize = j.optLong("apkSize", 0);
-        if (patchSize > 0 && j.optInt("patchBaseVersionCode", -1) == localVersionCode()) {
+        boolean patchMatched = j.optInt("patchBaseVersionCode", -1) == localVersionCode();
+        org.json.JSONArray patches = j.optJSONArray("patches");
+        if (patches != null) for (int i = 0; i < patches.length(); i++) {
+            JSONObject p = patches.optJSONObject(i);
+            if (p != null && p.optInt("baseVersionCode", -1) == localVersionCode()) {
+                patchSize = p.optLong("size", patchSize);
+                patchMatched = true;
+                break;
+            }
+        }
+        if (patchSize > 0 && patchMatched) {
             msg += "\n\n增量更新，只需下载约 " + Math.max(1, patchSize / 1024) + "KB";
         } else if (apkSize > 0) {
             msg += "\n\n安装包约 " + (apkSize / 1024 / 1024) + "MB，支持断点续传";
@@ -844,29 +854,60 @@ public class MainActivity extends Activity {
                 String speedTxt = speed >= 1024 * 1024
                         ? String.format("%.1fMB/s", speed / 1048576.0)
                         : Math.max(1, speed / 1024) + "KB/s";
-                pd.setMessage(String.format("%.1f / %.1f MB · %s",
+                pd.setMessage(currentSourceLabel + String.format("%.1f / %.1f MB · %s",
                         done / 1048576.0, total / 1048576.0, speedTxt));
             }
         });
     }
 
-    /* 增量补丁：基底=已安装 APK，先校验其 SHA256 与补丁声明一致才用。 */
+    /* 增量补丁：基底=已安装 APK，先校验其 SHA256 与补丁声明一致才用。
+       1.59 起 version.json 可带 patches 数组（多基底版本各一份补丁），
+       旧的单补丁字段 patchUrl/patchBaseVersionCode 仍兼容。 */
     private File tryPatchUpdate(JSONObject j, ProgressDialog pd) {
         try {
-            String patchUrl = j.optString("patchUrl", "");
-            if (patchUrl.isEmpty()) return null;
-            if (j.optInt("patchBaseVersionCode", -1) != localVersionCode()) return null;
+            int local = localVersionCode();
+            java.util.List<JSONObject> candidates = new ArrayList<JSONObject>();
+            org.json.JSONArray patches = j.optJSONArray("patches");
+            if (patches != null) for (int i = 0; i < patches.length(); i++) {
+                JSONObject p = patches.optJSONObject(i);
+                if (p != null && p.optInt("baseVersionCode", -1) == local) candidates.add(p);
+            }
+            if (candidates.isEmpty() && j.optInt("patchBaseVersionCode", -1) == local) {
+                JSONObject p = new JSONObject();
+                p.put("url", j.optString("patchUrl", ""));
+                p.put("baseSha256", j.optString("patchBaseSha256", ""));
+                p.put("size", j.optLong("patchSize", 0));
+                candidates.add(p);
+            }
+            if (candidates.isEmpty()) return null;
             File base = new File(getPackageCodePath());
-            String baseSha = j.optString("patchBaseSha256", "");
-            if (!baseSha.isEmpty() && !baseSha.equals(PatchUtil.sha256Hex(base))) return null;
-            File patch = new File(getCacheDir(), "footprint-patch.fpd");
-            downloadToFile(patchUrl, patch, j.optLong("patchSize", 0), pd, false);
-            if (downloadCancelled) return null;
-            File out = new File(getCacheDir(), "footprint-update.apk");
-            String sha = PatchUtil.applyPatch(base, patch, out);
             String expect = j.optString("apkSha256", "");
-            if (!expect.isEmpty() && !expect.equals(sha)) return null;
-            return out;
+            for (JSONObject p : candidates) {
+                try {
+                    String baseSha = p.optString("baseSha256", "");
+                    if (!baseSha.isEmpty() && !baseSha.equals(PatchUtil.sha256Hex(base))) continue;
+                    java.util.List<String> purls = new ArrayList<String>();
+                    String u = p.optString("url", "");
+                    if (!u.isEmpty()) purls.add(u);
+                    org.json.JSONArray ua = p.optJSONArray("urls");
+                    if (ua != null) for (int i = 0; i < ua.length(); i++) {
+                        String x = ua.optString(i, "");
+                        if (!x.isEmpty() && !purls.contains(x)) purls.add(x);
+                    }
+                    File patch = new File(getCacheDir(), "footprint-patch.fpd");
+                    Exception last = null;
+                    for (String pu : purls) {
+                        try { downloadToFile(pu, patch, p.optLong("size", 0), pd, false, false); last = null; break; }
+                        catch (Exception e) { last = e; if (downloadCancelled) return null; }
+                    }
+                    if (last != null) continue;
+                    File out = new File(getCacheDir(), "footprint-update.apk");
+                    String sha = PatchUtil.applyPatch(base, patch, out);
+                    if (!expect.isEmpty() && !expect.equals(sha)) continue;
+                    return out;
+                } catch (Exception ignored) { /* 试下一个补丁候选 */ }
+            }
+            return null;
         } catch (Exception e) {
             return null; // 补丁任何环节失败都回退全量
         }
@@ -879,10 +920,12 @@ public class MainActivity extends Activity {
         File part = new File(getCacheDir(), "footprint-update-" + vc + ".part");
         for (int ui2 = 0; ui2 < urls.size(); ui2++) {
             String url = urls.get(ui2);
-            int maxAttempts = ui2 == 0 && urls.size() > 1 ? 2 : 4; // 镜像失效时尽快切备用源
+            boolean moreSources = ui2 + 1 < urls.size();
+            int maxAttempts = moreSources ? 2 : 4; // 有备用源时尽快切
             for (int attempt = 0; attempt < maxAttempts && !downloadCancelled; attempt++) {
                 try {
-                    downloadToFile(url, part, apkSize, pd, true);
+                    currentSourceLabel = "源" + (ui2 + 1) + "/" + urls.size() + " · ";
+                    downloadToFile(url, part, apkSize, pd, true, moreSources);
                     if (downloadCancelled) return null;
                     if (apkSize > 0 && part.length() != apkSize) continue;
                     if (!expectSha.isEmpty() && !expectSha.equals(PatchUtil.sha256Hex(part))) {
@@ -900,6 +943,8 @@ public class MainActivity extends Activity {
                         os.close(); in.close(); part.delete();
                     }
                     return out;
+                } catch (SlowSourceException e) {
+                    break; // 这个源太慢且还有备用源，直接换源（.part 保留续传）
                 } catch (Exception e) {
                     if (downloadCancelled) return null;
                     try { Thread.sleep(2000L * (attempt + 1)); } catch (Exception ignored) {}
@@ -909,16 +954,23 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    private volatile String currentSourceLabel = "";
+    private static class SlowSourceException extends Exception {}
+
     /* 下载到文件；resume=true 时带 Range 续传已有 .part。
-       服务器不支持 Range（回 200）则从头写。 */
+       服务器不支持 Range（回 200）则从头写。
+       allowSlowAbort=true（后面还有备用源）时，开下 12 秒后平均速度
+       低于 60KB/s 就抛 SlowSourceException 换源，避免慢源把下载拖死
+       （2027-01-02 实测：GitHub 直连/ECS 国内均约 20KB/s，33MB 要近半小时）。 */
     private void downloadToFile(String url, File out, long expectTotal,
-                                ProgressDialog pd, boolean resume) throws Exception {
+                                ProgressDialog pd, boolean resume,
+                                boolean allowSlowAbort) throws Exception {
         long done = (resume && out.exists()) ? out.length() : 0;
         if (expectTotal > 0 && done == expectTotal) return; // 已下完
         if (expectTotal > 0 && done > expectTotal) { out.delete(); done = 0; }
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(30000);
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(20000);
         c.setRequestProperty("Accept-Encoding", "identity");
         if (done > 0) c.setRequestProperty("Range", "bytes=" + done + "-");
         int code = c.getResponseCode();
@@ -953,6 +1005,11 @@ public class MainActivity extends Activity {
                 os.write(buf, 0, len);
                 done += len;
                 long now = System.currentTimeMillis();
+                if (allowSlowAbort && now - startMs > 12000
+                        && (done - startDone) * 1000 / (now - startMs) < 60 * 1024
+                        && (total <= 0 || done < total)) {
+                    throw new SlowSourceException();
+                }
                 if (now - lastReport > 400) {
                     lastReport = now;
                     reportProgress(pd, done, total, startMs, startDone);
