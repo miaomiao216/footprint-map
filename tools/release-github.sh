@@ -9,7 +9,8 @@ REPO="miaomiao216/footprint-map"
 export GH_CONFIG_DIR="${GH_CONFIG_DIR:-$HOME/workspace/projects/footprint-map-github/.gh-config}"
 AAPT2="$HOME/workspace/tools/android-sdk/build-tools/34.0.0/aapt2"
 [ -f "$APK" ] || { echo "APK 不存在: $APK"; exit 1; }
-BADGING="$("$AAPT2" dump badging "$APK" | head -1)"
+BADGING_ALL="$("$AAPT2" dump badging "$APK")"
+BADGING="${BADGING_ALL%%$'\n'*}"
 echo "$BADGING"
 echo "$BADGING" | grep -q "versionCode='$CODE'" || { echo "versionCode 与 $CODE 不符，停"; exit 1; }
 echo "$BADGING" | grep -q "versionName='$VER'" || { echo "versionName 与 $VER 不符，停"; exit 1; }
