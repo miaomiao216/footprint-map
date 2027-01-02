@@ -6,7 +6,7 @@
 数据存手机本地 localStorage（照片压缩长边≤1200px JPEG base64）。
 
 - 包名：com.miaomiao.footprint，versionCode 58 / versionName 1.57
-- 下载安装：到本仓库 Releases 页面下载最新 APK（足迹地图-v1.57.apk），在安卓手机上打开安装；如提示未知来源，允许浏览器/文件管理器安装即可。已装旧版可直接覆盖安装，数据保留
+- 下载安装：到本仓库 Releases 页面下载最新 APK（footprint-map-v1.57.apk），在安卓手机上打开安装；如提示未知来源，允许浏览器/文件管理器安装即可。已装旧版可直接覆盖安装，数据保留
 - minSdk 26，targetSdk 34，debug 签名
 - 重新打包：`./build.sh`（依赖 ~/workspace/tools/jdk17 与 android-sdk）
 - 源码：app/src/main/（MainActivity.java + assets/index.html + Leaflet）
