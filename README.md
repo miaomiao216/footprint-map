@@ -10,17 +10,18 @@
 - 重新打包：`./build.sh`（依赖 ~/workspace/tools/jdk17 与 android-sdk）
 - 源码：app/src/main/（MainActivity.java + assets/index.html + Leaflet）
 
-## 最新版本
+## 版本记录（点标题展开）
 
-### v1.57 (versionCode 58) 打卡图片上传修复（全流程审计）
+<!-- 维护约定：每个版本都用 details 标签折叠，包括最新版；发新版时把新版本折叠块加到最上面，版本按新到旧排列，不要平铺长文。 -->
+
+<details>
+<summary><b>v1.57 (versionCode 58) 打卡图片上传修复（全流程审计）</b></summary>
 
 - 用户报打卡图片上传不了、打卡整体问题很大。审计根因链：①选图走 WebView 文件选择器，网页 createImageBitmap 全尺寸解码原图再 canvas 压缩，5000 万像素位图约 200MB，地球纹理常驻时爆内存/被系统回收；②选图期间 Activity 被回收，回来 onActivityResult 结果因 fileCallback 已丢而被丢弃；③打卡草稿不落盘，面板被关/进程被杀照片全没；④localStorage 全量镜像（含照片）占满小空间配额，打卡日志写不进去；⑤保存失败时记录已进内存但 pending.id 为空，再点保存重复新建；⑥同步全量推送带照片却只有 20 秒超时，照片永远同步不上去；⑦拍照 chooser 转发不传 URI 授权、每次选图留空相册条目；⑧缓存位置打卡不随真实定位纠正
 - 修复：原生选图（AndroidPhoto 桥）采样解码（ImageDecoder 含 HEIC）缩 1200 长边 JPEG 压缩回网页，结果先写队列文件、网页 ack 才删，页面重建后补送；相机包逐个 grantUriPermission，取消/选相册删空条目，拍照 IS_PENDING 收尾；打卡草稿自动落 IndexedDB（选图前/加图/改标题备注/退后台），启动 48 小时内自动恢复面板；网页压缩解码先缩 1600 宽+超时兜底+成功失败如实计数；保存先定 id 幂等、失败不重复；IDB 就绪后不再写 LS 全量镜像、释放配额，日志逐级兜底（整条→封面→文字）；同步 pull 60s/push 180s 超时；缓存位置打卡真实定位回来自动纠正
 - 定版地球/街道/打卡面板样式与保存回地球未动；无真机验证，需用户实测选图/拍照/杀进程恢复/退出重进
 
-## 历史版本（点标题展开）
-
-<!-- 维护约定：发新版时把新版本写到上面「最新版本」展开，上一版挪到这里用 details 标签折叠，历史版本按新到旧排列，不要再平铺长文。 -->
+</details>
 
 <details>
 <summary><b>v1.56 (versionCode 57) 体验优化 1-6</b></summary>
